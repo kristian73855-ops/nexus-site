@@ -2,6 +2,10 @@ const STAFF_PASSWORD = "zipandexe";
 const ADMIN_EMAIL = "admin@nexus.local";
 const DISCORD_INVITE_URL = "https://discord.gg/6XqhhdMgA";
 
+// Po jelanie: sloji URL kum tvoy cloud endpoint za sinhronizaciq mejdu razlichni ustroystva (primerno "" ako polzvash samo lokalno)
+const CLOUD_SYNC_URL = "";
+const CLOUD_SYNC_KEY = "nexus_global_state_v1";
+
 const isPreviewHost = window.location.hostname.includes("vercel.app") && window.location.hostname.includes("nexus-site");
 const STORAGE_PREFIX = isPreviewHost ? "nexus_preview_" : "nexus_prod_";
 
@@ -17,7 +21,8 @@ const KEYS = {
   theme: `${STORAGE_PREFIX}theme`,
   bgMode: `${STORAGE_PREFIX}bg_mode`,
   bgIntensity: `${STORAGE_PREFIX}bg_intensity`,
-  enteredStore: `${STORAGE_PREFIX}entered_store`
+  enteredStore: `${STORAGE_PREFIX}entered_store`,
+  updatedAt: `${STORAGE_PREFIX}updated_at`
 };
 
 const CURRENCY_RATES = {
@@ -181,18 +186,18 @@ function sanitizeProductObject(raw) {
 function getSafeProducts() {
   const existing = loadData(KEYS.products, null);
   if (!Array.isArray(existing) || existing.length === 0) {
-    saveData(KEYS.products, DEFAULT_PRODUCTS);
+    saveData(KEYS.products, DEFAULT_PRODUCTS, false);
     return DEFAULT_PRODUCTS;
   }
 
   const cleaned = existing.map(sanitizeProductObject).filter(Boolean);
   if (cleaned.length === 0) {
-    saveData(KEYS.products, DEFAULT_PRODUCTS);
+    saveData(KEYS.products, DEFAULT_PRODUCTS, false);
     return DEFAULT_PRODUCTS;
   }
 
   if (cleaned.length !== existing.length) {
-    saveData(KEYS.products, cleaned);
+    saveData(KEYS.products, cleaned, false);
   }
   return cleaned;
 }
@@ -205,6 +210,79 @@ function requireStaffSession() {
   return true;
 }
 
+/* AUTO-SAVE & OPTIONAL CLOUD SYNC */
+function buildSharedSnapshot() {
+  return {
+    key: CLOUD_SYNC_KEY,
+    updatedAt: Date.now(),
+    products: getSafeProducts(),
+    purchases: loadData(KEYS.purchases, []),
+    feedback: getFeedbackList(),
+    logs: loadData(KEYS.logs, [])
+  };
+}
+
+async function pushSnapshotToCloud() {
+  if (!CLOUD_SYNC_URL) return;
+  try {
+    await fetch(CLOUD_SYNC_URL, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(buildSharedSnapshot())
+    });
+  } catch {
+    // Lokalnoto zapazvane v localStorage ostava aktivno i bez vruzka
+  }
+}
+
+async function pullSnapshotFromCloud() {
+  if (!CLOUD_SYNC_URL) return;
+  try {
+    const res = await fetch(`${CLOUD_SYNC_URL}?key=${encodeURIComponent(CLOUD_SYNC_KEY)}`, {
+      method: "GET",
+      cache: "no-store"
+    });
+    if (!res.ok) return;
+    const remote = await res.json();
+    if (!remote || typeof remote !== "object") return;
+
+    const localUpdatedAt = Number(localStorage.getItem(KEYS.updatedAt) || 0);
+    const remoteUpdatedAt = Number(remote.updatedAt || 0);
+    if (!remoteUpdatedAt || remoteUpdatedAt <= localUpdatedAt) return;
+
+    if (Array.isArray(remote.products) && remote.products.length > 0) {
+      const cleanedProducts = remote.products.map(sanitizeProductObject).filter(Boolean);
+      if (cleanedProducts.length > 0) {
+        localStorage.setItem(KEYS.products, JSON.stringify(cleanedProducts));
+      }
+    }
+    if (Array.isArray(remote.purchases)) {
+      localStorage.setItem(KEYS.purchases, JSON.stringify(remote.purchases));
+    }
+    if (Array.isArray(remote.feedback)) {
+      localStorage.setItem(KEYS.feedback, JSON.stringify(remote.feedback));
+    }
+    if (Array.isArray(remote.logs)) {
+      localStorage.setItem(KEYS.logs, JSON.stringify(remote.logs.slice(0, 150)));
+    }
+
+    localStorage.setItem(KEYS.updatedAt, String(remoteUpdatedAt));
+    renderProducts();
+    renderFeedback();
+  } catch {
+    // Ignorirame mrejovi greshki pri fonovo polzvane
+  }
+}
+
+function syncStaffStateNow(toastText = "") {
+  const nowTs = Date.now();
+  localStorage.setItem(KEYS.updatedAt, String(nowTs));
+  pushSnapshotToCloud();
+  if (toastText) {
+    showToast(toastText);
+  }
+}
+
 function loadData(key, fallback) {
   try {
     const raw = localStorage.getItem(key);
@@ -214,9 +292,12 @@ function loadData(key, fallback) {
   }
 }
 
-function saveData(key, value) {
+function saveData(key, value, markUpdated = true) {
   try {
     localStorage.setItem(key, JSON.stringify(value));
+    if (markUpdated) {
+      localStorage.setItem(KEYS.updatedAt, String(Date.now()));
+    }
   } catch {
     showToast("Storage limit reached.");
   }
@@ -931,7 +1012,7 @@ function renderProducts() {
 function getFeedbackList() {
   const existing = loadData(KEYS.feedback, null);
   if (!Array.isArray(existing)) {
-    saveData(KEYS.feedback, DEFAULT_FEEDBACK);
+    saveData(KEYS.feedback, DEFAULT_FEEDBACK, false);
     return DEFAULT_FEEDBACK;
   }
   return existing
@@ -1011,6 +1092,7 @@ function initFeedback() {
     document.getElementById("feedback-message").value = "";
 
     addLog("Feedback saved", `${name} (${rating}/5): "${message}"`);
+    pushSnapshotToCloud();
     renderFeedback();
     showToast("Feedback saved!");
   });
@@ -1382,6 +1464,7 @@ function initCheckoutEmailForm() {
       "Order completed & email submitted",
       `Order #${orderId} | Account: ${user.email} | Delivery Email: ${deliveryEmail} | Total: ${formatPrice(totalEur)}`
     );
+    pushSnapshotToCloud();
     showToast(`Order #${orderId} confirmed! Details sent to ${deliveryEmail}`);
   });
 }
@@ -1482,10 +1565,11 @@ function initEditProductModal() {
     const savedItem = updated.find((i) => i.id === id);
     const freeNotice = savedItem && isItemFree(savedItem) ? " -> FREE zone" : "";
     addLog("Item edited", `${newName} (${cleanCat}${freeNotice})`);
+    syncStaffStateNow();
     closeModal("edit-product-modal");
     renderProducts();
     renderStaffTab("products");
-    showToast(`Updated "${newName}"${freeNotice}`);
+    showToast(`Saved "${newName}"${freeNotice}`);
   });
 }
 
@@ -1503,7 +1587,7 @@ function removeProductById(productId) {
   updateCartBadge();
 
   addLog("Item deleted", `${target.name} (${target.id})`);
-  showToast(`Removed "${target.name}"`);
+  syncStaffStateNow(`Removed and saved "${target.name}"`);
   renderProducts();
   renderStaffTab("products");
 }
@@ -1524,6 +1608,7 @@ function initStaff() {
       staffSessionUnlocked = true;
       closeModal("staff-auth-modal");
       addLog("Staff unlocked", ADMIN_EMAIL);
+      syncStaffStateNow();
       renderStaffTab(activeStaffTab);
       openModal("staff-panel-modal");
     } else {
@@ -1566,7 +1651,7 @@ function deleteCompletedOrder(orderId, currentTab) {
       ? `Order #${target.id} (${target.deliveryEmail || target.buyer})`
       : `Order #${orderId}`
   );
-  showToast(`Order #${orderId} deleted`);
+  syncStaffStateNow(`Order #${orderId} deleted & saved`);
   renderStaffTab(currentTab);
 }
 
@@ -1772,8 +1857,9 @@ function renderStaffTab(tab) {
       saveData(KEYS.products, next);
       const freeNotice = isItemFree(newItem) ? " -> added to FREE zone" : "";
       addLog("Item created", `${name} (${category}${freeNotice})`);
+      syncStaffStateNow();
       renderProducts();
-      showToast(`Added "${name}" to ${category}${freeNotice}`);
+      showToast(`Added & saved "${name}" to ${category}${freeNotice}`);
       renderStaffTab("products");
     });
   }
@@ -1802,6 +1888,7 @@ function renderStaffTab(tab) {
         const next = getFeedbackList().filter((item) => item.id !== btn.dataset.delFb);
         saveData(KEYS.feedback, next);
         addLog("Feedback deleted", btn.dataset.delFb);
+        syncStaffStateNow("Feedback deleted & saved");
         renderFeedback();
         renderStaffTab("feedback");
       });
@@ -1830,7 +1917,7 @@ function renderStaffTab(tab) {
     document.getElementById("staff-clear-logs")?.addEventListener("click", () => {
       if (!requireStaffSession()) return;
       saveData(KEYS.logs, []);
-      showToast("Logs cleared");
+      syncStaffStateNow("Logs cleared & saved");
       renderStaffTab("stats");
     });
 
@@ -1838,8 +1925,8 @@ function renderStaffTab(tab) {
       if (!requireStaffSession()) return;
       saveData(KEYS.products, DEFAULT_PRODUCTS);
       addLog("Default catalog restored", ADMIN_EMAIL);
+      syncStaffStateNow("Default catalog restored & saved");
       renderProducts();
-      showToast("Default catalog restored");
       renderStaffTab("stats");
     });
   }
@@ -1886,6 +1973,7 @@ document.addEventListener("DOMContentLoaded", () => {
   initCheckoutEmailForm();
   initStaff();
   initEditProductModal();
+  pullSnapshotFromCloud();
 
   document.getElementById("script-motion-banner")?.addEventListener("click", () => {
     setCategory(activeCategory === "SCRIPT" ? "FREE" : "SCRIPT");
