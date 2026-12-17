@@ -3,7 +3,7 @@ const ADMIN_EMAIL = "admin@nexus.local";
 const DISCORD_INVITE_URL = "https://discord.gg/6XqhhdMgA";
 
 // Po jelanie: sloji URL kum tvoy cloud endpoint za sinhronizaciq mejdu razlichni ustroystva (primerno "" ako polzvash samo lokalno)
-const CLOUD_SYNC_URL = "";
+const CLOUD_SYNC_URL = "https://nexus-sync-api.onrender.com/api/sync";
 const CLOUD_SYNC_KEY = "nexus_global_state_v1";
 
 const isPreviewHost = window.location.hostname.includes("vercel.app") && window.location.hostname.includes("nexus-site");
