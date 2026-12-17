@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>NEXUS — Digital Store</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+  <!-- Navigation -->
+  <header class="navbar">
+    <div class="logo">NE<span>XUS</span></div>
+    <nav>
+      <a href="#products">Products</a>
+      <button class="nav-btn" onclick="filterProducts('free')">Free Stuff</button>
+      <button class="nav-btn" onclick="toggleDashboardModal()">Dashboard</button>
+      <button class="nav-btn staff-nav-btn" onclick="openStaffAccess()">Staff</button>
+      <button id="logs-nav-btn" class="nav-btn hidden" onclick="toggleLogPanel()">Logs (<span id="log-count">0</span>)</button>
+      <button id="auth-btn" class="nav-btn auth-btn" onclick="toggleAuthModal()">Login</button>
+      <button id="cart-btn" class="cart-btn" onclick="toggleCart()">Cart (<span id="cart-count">0</span>)</button>
+    </nav>
+  </header>
+
+  <!-- Hero Section -->
+  <section class="hero">
+    <div class="badge">🔥 New drops every week</div>
+    <h1>Welcome to <span>NEXUS</span></h1>
+    <p>Premium digital tools, bots, packs, and curated <strong>FREE</strong> resources in one place.</p>
+    <div class="hero-buttons">
+      <a href="#products" class="btn-primary">Browse Store</a>
+      <a href="#products" class="btn-secondary" onclick="filterProducts('free')">Free Stuff Only</a>
+    </div>
+  </section>
+
+  <!-- Filters, Search & Catalog -->
+  <main id="products" class="container">
+    <div class="toolbar">
+      <div class="filters">
+        <button class="filter-btn active" data-filter="all" onclick="filterProducts('all')">All</button>
+        <button class="filter-btn" data-filter="free" onclick="filterProducts('free')">Free (FREE)</button>
+        <button class="filter-btn" data-filter="paid" onclick="filterProducts('paid')">Paid</button>
+      </div>
+      <input
+        type="text"
+        id="search-input"
+        class="search-input"
+        placeholder="Search tools, bots, packs..."
+        oninput="handleSearch(this.value)"
+      >
+    </div>
+
+    <div id="product-grid" class="product-grid">
+      <!-- Cards are generated automatically by script.js -->
+    </div>
+  </main>
+
+  <!-- Staff Password Login Modal -->
+  <div id="staff-login-modal" class="cart-modal hidden">
+    <div class="cart-content auth-box">
+      <div class="cart-header">
+        <h2>Staff Access</h2>
+        <button class="close-btn" onclick="closeStaffLoginModal()">✖</button>
+      </div>
+      <form onsubmit="handleStaffLogin(event)">
+        <div class="form-group">
+          <label for="staff-password-input">Staff Password</label>
+          <input type="password" id="staff-password-input" placeholder="Enter staff password" required>
+        </div>
+        <p id="staff-error" class="auth-error hidden"></p>
+        <button type="submit" class="btn-primary full-width">Unlock Staff Panel</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Staff Management Modal -->
+  <div id="staff-panel-modal" class="cart-modal hidden">
+    <div class="cart-content staff-box">
+      <div class="cart-header">
+        <div>
+          <h2>NEXUS Staff Panel</h2>
+          <small style="color:#a1a1aa;">Full store control: purchases, accounts, edit & add products</small>
+        </div>
+        <div class="staff-header-actions">
+          <button class="close-btn" onclick="lockStaffPanel()">✖</button>
+        </div>
+      </div>
+
+      <div class="staff-tabs">
+        <button id="staff-tab-purchases" class="auth-tab active" onclick="switchStaffTab('purchases')">Purchases</button>
+        <button id="staff-tab-accounts" class="auth-tab" onclick="switchStaffTab('accounts')">Accounts</button>
+        <button id="staff-tab-manage" class="auth-tab" onclick="switchStaffTab('manage')">Products</button>
+        <button id="staff-tab-add" class="auth-tab" onclick="switchStaffTab('add')">+ Add</button>
+      </div>
+
+      <div id="staff-tab-content" class="dashboard-content"></div>
+    </div>
+  </div>
+
+  <!-- Product Details Modal -->
+  <div id="details-modal" class="cart-modal hidden">
+    <div class="cart-content">
+      <div class="cart-header">
+        <h2 id="details-title">Product Details</h2>
+        <button class="close-btn" onclick="closeDetailsModal()">✖</button>
+      </div>
+      <div id="details-body" class="details-body"></div>
+      <div class="cart-footer">
+        <button id="details-action-btn" class="btn-primary full-width">Add to Cart</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- User Dashboard Modal -->
+  <div id="dashboard-modal" class="cart-modal hidden">
+    <div class="cart-content dashboard-box">
+      <div class="cart-header">
+        <h2>User Dashboard</h2>
+        <button class="close-btn" onclick="toggleDashboardModal()">✖</button>
+      </div>
+      <div id="dashboard-content" class="dashboard-content"></div>
+    </div>
+  </div>
+
+  <!-- Auth Modal (Login / Register) -->
+  <div id="auth-modal" class="cart-modal hidden">
+    <div class="cart-content auth-box">
+      <div class="cart-header">
+        <h2 id="auth-title">Login to NEXUS</h2>
+        <button class="close-btn" onclick="toggleAuthModal()">✖</button>
+      </div>
+
+      <div class="auth-tabs">
+        <button id="tab-login" class="auth-tab active" onclick="switchAuthMode('login')">Login</button>
+        <button id="tab-register" class="auth-tab" onclick="switchAuthMode('register')">Register</button>
+      </div>
+
+      <form id="auth-form" onsubmit="handleAuthSubmit(event)">
+        <div id="username-field" class="form-group hidden">
+          <label for="auth-username">Username</label>
+          <input type="text" id="auth-username" placeholder="e.g. nexus_user">
+        </div>
+
+        <div class="form-group">
+          <label for="auth-email">Email</label>
+          <input type="email" id="auth-email" placeholder="you@example.com" required>
+        </div>
+
+        <div class="form-group">
+          <label for="auth-password">Password</label>
+          <input type="password" id="auth-password" placeholder="••••••••" required>
+        </div>
+
+        <p id="auth-error" class="auth-error hidden"></p>
+
+        <button type="submit" id="auth-submit-btn" class="btn-primary full-width">Login</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Cart Modal -->
+  <div id="cart-modal" class="cart-modal hidden">
+    <div class="cart-content">
+      <div class="cart-header">
+        <h2>Your Cart</h2>
+        <button class="close-btn" onclick="toggleCart()">✖</button>
+      </div>
+      <div id="cart-items" class="cart-items">
+        <!-- Cart items go here -->
+      </div>
+      <div class="cart-footer">
+        <div class="total">Total: <span id="cart-total">0.00 €</span></div>
+        <button class="btn-primary full-width" onclick="checkout()">Checkout</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Real-time Log Panel (Admin only) -->
+  <aside id="log-panel" class="log-panel hidden">
+    <div class="log-header">
+      <div class="log-title">
+        <span class="live-dot"></span>
+        <span>NEXUS System Logs</span>
+      </div>
+      <div class="log-actions">
+        <button class="log-export-btn" onclick="exportLoggedUsers()">Export</button>
+        <button class="log-clear-btn" onclick="clearLogs()">Clear</button>
+        <button class="close-btn" onclick="toggleLogPanel()">✖</button>
+      </div>
+    </div>
+    <div id="log-list" class="log-list">
+      <!-- Real logs appear here -->
+    </div>
+  </aside>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="toast hidden">Added to cart!</div>
+
+  <script src="script.js"></script>
+</body>
+</html>
