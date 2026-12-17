@@ -1,1015 +1,892 @@
-const defaultProducts = [
-  {
-    id: 1,
-    name: "NEXUS Starter Pack",
-    desc: "Free starter bundle with clean templates and core resources.",
-    fullDesc: "Includes clean HTML/CSS/JS starter layouts, ready-made UI snippets, and quick setup notes for rapid prototyping.",
-    version: "v1.2.0",
-    price: 0,
-    type: "free"
-  },
-  {
-    id: 2,
-    name: "Discord Bot Template",
-    desc: "Ready-to-use Node.js bot with ticket support and basic moderation commands.",
-    fullDesc: "Structured Node.js template featuring modular commands, ticket handling, log events, and clear configuration files.",
-    version: "v2.0.1",
-    price: 0,
-    type: "free"
-  },
-  {
-    id: 3,
-    name: "FPS Boost Config",
-    desc: "Tuned performance settings for higher frame rates and lower input lag.",
-    fullDesc: "Carefully tested graphics and system configuration presets focused on frame consistency, responsiveness, and clean revert steps.",
-    version: "v1.5.0",
-    price: 4.99,
-    type: "paid"
-  },
-  {
-    id: 4,
-    name: "Pro Shop UI Kit",
-    desc: "Modern HTML, CSS, and JS components for your next web project.",
-    fullDesc: "Complete dark-mode storefront component pack with responsive cards, modals, toast alerts, and smooth keyframe animations.",
-    version: "v1.8.0",
-    price: 9.99,
-    type: "paid"
-  },
-  {
-    id: 5,
-    name: "Icon Pack Vol. 1",
-    desc: "Over 100 minimalist icons crafted for dark-mode interfaces.",
-    fullDesc: "Crisp minimalist icon set designed to pair seamlessly with neon purple and emerald accents on dark surfaces.",
-    version: "v1.0.0",
-    price: 0,
-    type: "free"
-  },
-  {
-    id: 6,
-    name: "NEXUS VIP Bundle",
-    desc: "All paid releases plus future updates in a single bundle.",
-    fullDesc: "Full access bundle combining all paid NEXUS releases and upcoming updates under one package.",
-    version: "v3.0.0",
-    price: 14.99,
-    type: "paid"
-  }
+const STAFF_PASSWORD = "zipandexe";
+const ADMIN_EMAIL = "admin@nexus.local";
+
+const isPreviewHost = window.location.hostname.includes("vercel.app") && window.location.hostname.includes("nexus-site");
+const STORAGE_PREFIX = isPreviewHost ? "nexus_preview_" : "nexus_prod_";
+
+const KEYS = {
+  products: `${STORAGE_PREFIX}products`,
+  cart: `${STORAGE_PREFIX}cart`,
+  purchases: `${STORAGE_PREFIX}purchases`,
+  accounts: `${STORAGE_PREFIX}accounts`,
+  feedback: `${STORAGE_PREFIX}feedback`,
+  logs: `${STORAGE_PREFIX}logs`,
+  currentUser: `${STORAGE_PREFIX}current_user`,
+  currency: `${STORAGE_PREFIX}currency`,
+  theme: `${STORAGE_PREFIX}theme`,
+  enteredStore: `${STORAGE_PREFIX}entered_store`
+};
+
+const CURRENCY_RATES = {
+  EUR: { symbol: "€", rate: 1 },
+  USD: { symbol: "$", rate: 1.08 }
+};
+
+const DEFAULT_PRODUCTS = [
+  { id: "s1", name: "Auto Macro Script", category: "SCRIPT", priceEur: 0, description: "Fast script template with smooth timing and clean config." },
+  { id: "s2", name: "Workflow Automation Script", category: "SCRIPT", priceEur: 4.9, description: "Automated routine script for repetitive desktop tasks." },
+  { id: "sw1", name: "NEXUS Studio Suite", category: "SOFTWARES", priceEur: 9.9, description: "All-in-one desktop software pack for quick project management." },
+  { id: "sw2", name: "Lite Media Launcher", category: "SOFTWARES", priceEur: 0, description: "Lightweight software launcher with instant profile switching." },
+  { id: "t1", name: "System Tuner Tool", category: "TOOLS", priceEur: 3.9, description: "Practical utility tool for clean setup and quick diagnostics." },
+  { id: "t2", name: "Key & Shortcut Helper", category: "TOOLS", priceEur: 0, description: "Free helper tool for fast shortcuts and daily workflows." }
 ];
 
-const ADMIN_EMAIL = "admin@nexus.local";
-const STAFF_PASSWORD = "Nexus.staff2021";
+const DEFAULT_FEEDBACK = [
+  { id: "fb1", name: "Alex", rating: 5, message: "Super clean design and fast color customization!", date: new Date().toLocaleDateString() }
+];
 
-const PRODUCTS_STORAGE_KEY = "nexus_products";
-const LOG_STORAGE_KEY = "nexus_system_logs";
-const USERS_STORAGE_KEY = "nexus_users";
-const SESSION_STORAGE_KEY = "nexus_current_user";
-const LOGIN_HISTORY_KEY = "nexus_login_history";
-const ORDERS_STORAGE_KEY = "nexus_orders";
-const SERVER_API_URL = "http://localhost:3000/api/login-log";
-
-let products = JSON.parse(localStorage.getItem(PRODUCTS_STORAGE_KEY) || "null") || defaultProducts;
-let cart = [];
-let toastTimeout = null;
-let authMode = "login";
-let currentFilter = "all";
-let searchQuery = "";
-let isStaffUnlocked = false;
-let currentStaffTab = "purchases";
-let editingProductId = null;
-
-let logs = JSON.parse(localStorage.getItem(LOG_STORAGE_KEY) || "[]");
-let users = JSON.parse(localStorage.getItem(USERS_STORAGE_KEY) || "[]");
-let currentUser = JSON.parse(localStorage.getItem(SESSION_STORAGE_KEY) || "null");
-let loginHistory = JSON.parse(localStorage.getItem(LOGIN_HISTORY_KEY) || "[]");
-let orders = JSON.parse(localStorage.getItem(ORDERS_STORAGE_KEY) || "[]");
-
-function saveProducts() {
-  localStorage.setItem(PRODUCTS_STORAGE_KEY, JSON.stringify(products));
-}
-
-function isAdmin() {
-  return Boolean(currentUser && currentUser.email && currentUser.email.toLowerCase() === ADMIN_EMAIL.toLowerCase());
-}
-
-function updateAdminVisibility() {
-  const logsBtn = document.getElementById("logs-nav-btn");
-  const logPanel = document.getElementById("log-panel");
-  const allowed = isAdmin();
-
-  if (logsBtn) {
-    logsBtn.classList.toggle("hidden", !allowed);
-  }
-  if (!allowed && logPanel) {
-    logPanel.classList.add("hidden");
+function loadData(key, fallback) {
+  try {
+    const raw = localStorage.getItem(key);
+    return raw ? JSON.parse(raw) : fallback;
+  } catch {
+    return fallback;
   }
 }
 
-function getActorLabel() {
-  return currentUser ? `@${currentUser.username}` : "Guest";
+function saveData(key, value) {
+  localStorage.setItem(key, JSON.stringify(value));
 }
 
-function addLog(type, message) {
-  const now = new Date();
-  const time = now.toLocaleTimeString("en-GB", { hour12: false });
-
+function addLog(action, detail = "") {
+  const logs = loadData(KEYS.logs, []);
   logs.unshift({
-    id: Date.now() + Math.random(),
-    type,
-    message: `[${getActorLabel()}] ${message}`,
-    time
-  });
-
-  if (logs.length > 50) logs.pop();
-  localStorage.setItem(LOG_STORAGE_KEY, JSON.stringify(logs));
-  renderLogs();
-}
-
-function renderLogs() {
-  const logList = document.getElementById("log-list");
-  const logCount = document.getElementById("log-count");
-  if (logCount) logCount.textContent = logs.length;
-  if (!logList || !isAdmin()) return;
-
-  if (logs.length === 0) {
-    logList.innerHTML = `<p style="color:#71717a; text-align:center; margin-top:20px;">No logs recorded yet.</p>`;
-    return;
-  }
-
-  logList.innerHTML = logs.map(entry => `
-    <div class="log-entry">
-      <div class="log-meta">
-        <span class="log-badge log-${entry.type}">[${entry.type}]</span>
-        <span>${entry.time}</span>
-      </div>
-      <div class="log-msg">${entry.message}</div>
-    </div>
-  `).join("");
-}
-
-function toggleLogPanel() {
-  if (!isAdmin()) return;
-  const panel = document.getElementById("log-panel");
-  if (!panel) return;
-  panel.classList.toggle("hidden");
-}
-
-function clearLogs() {
-  if (!isAdmin()) return;
-  logs = [];
-  localStorage.removeItem(LOG_STORAGE_KEY);
-  renderLogs();
-  addLog("system", "Log history cleared.");
-}
-
-function recordLoginEvent(user, action) {
-  loginHistory.push({
-    username: user.username,
-    email: user.email,
+    id: `log_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
     action,
-    loggedInAt: new Date().toISOString()
+    detail,
+    time: new Date().toLocaleString()
   });
-  localStorage.setItem(LOGIN_HISTORY_KEY, JSON.stringify(loginHistory));
-
-  fetch(SERVER_API_URL, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      username: user.username,
-      email: user.email,
-      action
-    })
-  }).catch(() => {});
+  saveData(KEYS.logs, logs.slice(0, 120));
 }
 
-function exportLoggedUsers() {
-  if (!isAdmin()) return;
-  const uniqueUsers = [...new Map(loginHistory.map(u => [u.email, u])).values()];
-  const payload = {
-    exportedAt: new Date().toISOString(),
-    totalLoginEvents: loginHistory.length,
-    uniqueUsersCount: uniqueUsers.length,
-    uniqueUsers,
-    history: loginHistory
-  };
-
-  const blob = new Blob([JSON.stringify(payload, null, 2)], {
-    type: "application/json"
-  });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = "nexus-logged-users.json";
-  link.click();
-  URL.revokeObjectURL(url);
-
-  addLog("auth", `Exported ${loginHistory.length} login events to nexus-logged-users.json.`);
-  showToast("Exported nexus-logged-users.json!");
+function showToast(message) {
+  const toast = document.getElementById("toast");
+  toast.textContent = message;
+  toast.classList.remove("hidden");
+  clearTimeout(window.__toastTimer);
+  window.__toastTimer = setTimeout(() => {
+    toast.classList.add("hidden");
+  }, 2800);
 }
 
-/* Staff Panel */
-function openStaffAccess() {
-  if (isStaffUnlocked) {
-    renderStaffContent();
-    document.getElementById("staff-panel-modal")?.classList.remove("hidden");
-    return;
-  }
-
-  const errEl = document.getElementById("staff-error");
-  if (errEl) {
-    errEl.textContent = "";
-    errEl.classList.add("hidden");
-  }
-  const input = document.getElementById("staff-password-input");
-  if (input) input.value = "";
-  document.getElementById("staff-login-modal")?.classList.remove("hidden");
-  setTimeout(() => input?.focus(), 50);
+function getSelectedCurrency() {
+  const saved = localStorage.getItem(KEYS.currency);
+  return saved === "USD" ? "USD" : "EUR";
 }
 
-function closeStaffLoginModal() {
-  document.getElementById("staff-login-modal")?.classList.add("hidden");
+function formatPrice(eurAmount) {
+  const currency = getSelectedCurrency();
+  const cfg = CURRENCY_RATES[currency] || CURRENCY_RATES.EUR;
+  if (Number(eurAmount) === 0) return "FREE";
+  const converted = (Number(eurAmount) * cfg.rate).toFixed(2);
+  return `${cfg.symbol}${converted}`;
 }
 
-function handleStaffLogin(event) {
-  event.preventDefault();
-  const input = document.getElementById("staff-password-input");
-  const errEl = document.getElementById("staff-error");
-  const entered = input?.value || "";
-
-  if (entered !== STAFF_PASSWORD) {
-    if (errEl) {
-      errEl.textContent = "Invalid staff password.";
-      errEl.classList.remove("hidden");
-    }
-    addLog("auth", "Failed staff panel password attempt.");
-    return;
-  }
-
-  isStaffUnlocked = true;
-  currentStaffTab = "purchases";
-  editingProductId = null;
-  closeStaffLoginModal();
-  updateStaffTabButtons();
-  renderStaffContent();
-  document.getElementById("staff-panel-modal")?.classList.remove("hidden");
-  addLog("auth", "Unlocked Staff panel.");
-  showToast("Staff panel unlocked!");
-}
-
-function lockStaffPanel() {
-  isStaffUnlocked = false;
-  editingProductId = null;
-  document.getElementById("staff-panel-modal")?.classList.add("hidden");
-}
-
-function switchStaffTab(tab) {
-  currentStaffTab = tab;
-  if (tab !== "manage") editingProductId = null;
-  updateStaffTabButtons();
-  renderStaffContent();
-}
-
-function updateStaffTabButtons() {
-  document.getElementById("staff-tab-purchases")?.classList.toggle("active", currentStaffTab === "purchases");
-  document.getElementById("staff-tab-accounts")?.classList.toggle("active", currentStaffTab === "accounts");
-  document.getElementById("staff-tab-manage")?.classList.toggle("active", currentStaffTab === "manage");
-  document.getElementById("staff-tab-add")?.classList.toggle("active", currentStaffTab === "add");
-}
-
-function renderStaffContent() {
-  if (!isStaffUnlocked) return;
-  if (currentStaffTab === "purchases") {
-    renderStaffPurchases();
-  } else if (currentStaffTab === "accounts") {
-    renderStaffAccounts();
-  } else if (currentStaffTab === "manage") {
-    renderStaffProductsManage();
-  } else if (currentStaffTab === "add") {
-    renderStaffAddProduct();
-  }
-}
-
-function renderStaffPurchases() {
-  const container = document.getElementById("staff-tab-content");
-  if (!container) return;
-
-  const totalRevenue = orders.reduce((sum, o) => sum + Number(o.total), 0).toFixed(2);
-
-  const headerBar = `
-    <div class="dash-profile">
-      <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; font-size:0.9rem; flex-wrap:wrap;">
-        <span>Total Orders: <strong>${orders.length}</strong></span>
-        <span>Total Revenue: <strong style="color:#10b981;">${totalRevenue} €</strong></span>
-        <button class="log-clear-btn" onclick="clearAllOrders()">Clear Orders</button>
-      </div>
-    </div>
-  `;
-
-  if (orders.length === 0) {
-    container.innerHTML = headerBar + `<p style="color:#a1a1aa; text-align:center;">No purchases recorded yet.</p>`;
-    return;
-  }
-
-  const rowsHtml = orders.map(o => {
-    const buyer = o.username ? `@${o.username}` : "Guest";
-    const emailText = o.email ? ` (${o.email})` : "";
-    return `
-      <div class="dash-order">
-        <div class="dash-order-top">
-          <span><span class="buyer-badge">${buyer}</span>${emailText}</span>
-          <span style="color:#10b981;">${Number(o.total).toFixed(2)} €</span>
-        </div>
-        <div style="color:#e4e4e7; margin-bottom:4px;">Bought: <strong>${escapeHtml(o.items.join(", "))}</strong></div>
-        <small style="color:#71717a;">Order #${o.id} • ${new Date(o.createdAt).toLocaleString()}</small>
-      </div>
-    `;
-  }).join("");
-
-  container.innerHTML = headerBar + rowsHtml;
-}
-
-function renderStaffAccounts() {
-  const container = document.getElementById("staff-tab-content");
-  if (!container) return;
-
-  const summary = `
-    <div class="dash-profile">
-      <div style="display:flex; justify-content:space-between; font-size:0.9rem; flex-wrap:wrap; gap:8px;">
-        <span>Registered Accounts: <strong>${users.length}</strong></span>
-        <span>Login Events: <strong>${loginHistory.length}</strong></span>
-      </div>
-    </div>
-  `;
-
-  const accountsHtml = users.length === 0
-    ? `<p style="color:#a1a1aa; text-align:center;">No registered accounts yet.</p>`
-    : users.map(u => {
-        const userLogins = loginHistory.filter(h => h.email === u.email);
-        const lastLogin = userLogins.length > 0
-          ? new Date(userLogins[userLogins.length - 1].loggedInAt).toLocaleString()
-          : "Never";
-        return `
-          <div class="dash-order">
-            <div class="dash-order-top">
-              <span><span class="buyer-badge">@${escapeHtml(u.username)}</span></span>
-              <span style="color:#a78bfa; font-size:0.8rem;">Logins: ${userLogins.length}</span>
-            </div>
-            <div style="color:#e4e4e7; margin-bottom:4px;">Email: ${escapeHtml(u.email)}</div>
-            <small style="color:#71717a;">Last login: ${lastLogin}</small>
-          </div>
-        `;
-      }).join("");
-
-  container.innerHTML = summary + `<h4 style="color:#d4d4d8;">Registered Users</h4>` + accountsHtml;
-}
-
-function renderStaffProductsManage() {
-  const container = document.getElementById("staff-tab-content");
-  if (!container) return;
-
-  const topBar = `
-    <div class="dash-profile">
-      <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap;">
-        <span>Catalog Items: <strong>${products.length}</strong></span>
-        <button class="reset-mini-btn" onclick="resetDefaultProducts()">Reset Default Catalog</button>
-      </div>
-    </div>
-  `;
-
-  if (products.length === 0) {
-    container.innerHTML = topBar + `<p style="color:#a1a1aa; text-align:center;">No products in catalog.</p>`;
-    return;
-  }
-
-  const listHtml = products.map(p => {
-    const isFree = p.type === "free" || p.price === 0;
-    const priceLabel = isFree ? "FREE" : `${Number(p.price).toFixed(2)} €`;
-
-    if (editingProductId === p.id) {
-      return `
-        <form class="dash-order" onsubmit="saveEditedProduct(event, ${p.id})">
-          <div class="form-group">
-            <label>Name</label>
-            <input type="text" id="edit-name-${p.id}" value="${escapeAttr(p.name)}" required>
-          </div>
-          <div class="form-row-2">
-            <div class="form-group">
-              <label>Price (€)</label>
-              <input type="number" id="edit-price-${p.id}" step="0.01" min="0" value="${Number(p.price)}" required>
-            </div>
-            <div class="form-group">
-              <label>Version</label>
-              <input type="text" id="edit-version-${p.id}" value="${escapeAttr(p.version || "v1.0.0")}">
-            </div>
-          </div>
-          <div class="form-group">
-            <label>Short Description</label>
-            <input type="text" id="edit-desc-${p.id}" value="${escapeAttr(p.desc)}" required>
-          </div>
-          <div class="form-group">
-            <label>Full Description</label>
-            <textarea id="edit-fulldesc-${p.id}" rows="2">${escapeHtml(p.fullDesc || p.desc)}</textarea>
-          </div>
-          <div class="staff-item-actions">
-            <button type="submit" class="buy-btn paid">Save Changes</button>
-            <button type="button" class="reset-mini-btn" onclick="cancelEditProduct()">Cancel</button>
-          </div>
-        </form>
-      `;
-    }
-
-    return `
-      <div class="dash-order">
-        <div class="dash-order-top">
-          <span><strong>${escapeHtml(p.name)}</strong> <small style="color:#a1a1aa;">(${escapeHtml(p.version || "v1.0.0")})</small></span>
-          <span style="color:${isFree ? "#10b981" : "#a78bfa"};">${priceLabel}</span>
-        </div>
-        <p style="color:#a1a1aa; font-size:0.84rem; margin-bottom:10px;">${escapeHtml(p.desc)}</p>
-        <div class="staff-item-actions">
-          <button class="edit-mini-btn" onclick="startEditProduct(${p.id})">Edit</button>
-          <button class="remove-btn" onclick="deleteProduct(${p.id})">Delete</button>
-        </div>
-      </div>
-    `;
-  }).join("");
-
-  container.innerHTML = topBar + listHtml;
-}
-
-function startEditProduct(id) {
-  editingProductId = id;
-  renderStaffProductsManage();
-}
-
-function cancelEditProduct() {
-  editingProductId = null;
-  renderStaffProductsManage();
-}
-
-function saveEditedProduct(event, id) {
-  event.preventDefault();
-  const idx = products.findIndex(p => p.id === id);
-  if (idx === -1) return;
-
-  const name = document.getElementById(`edit-name-${id}`)?.value.trim() || "";
-  const rawPrice = parseFloat(document.getElementById(`edit-price-${id}`)?.value || "0");
-  const version = document.getElementById(`edit-version-${id}`)?.value.trim() || "v1.0.0";
-  const desc = document.getElementById(`edit-desc-${id}`)?.value.trim() || "";
-  const fullDesc = document.getElementById(`edit-fulldesc-${id}`)?.value.trim() || desc;
-
-  if (!name || !desc || Number.isNaN(rawPrice) || rawPrice < 0) {
-    showToast("Invalid product data!");
-    return;
-  }
-
-  const price = Number(rawPrice.toFixed(2));
-  const type = price === 0 ? "free" : "paid";
-
-  products[idx] = {
-    ...products[idx],
-    name,
-    price,
-    type,
-    version,
-    desc,
-    fullDesc
-  };
-
-  editingProductId = null;
-  saveProducts();
-  renderProducts(currentFilter, searchQuery);
-  renderStaffProductsManage();
-  addLog("info", `Staff updated product "${name}" (${price === 0 ? "FREE" : price.toFixed(2) + " €"}).`);
-  showToast(`Updated "${name}"!`);
-}
-
-function deleteProduct(id) {
-  const target = products.find(p => p.id === id);
-  if (!target) return;
-
-  products = products.filter(p => p.id !== id);
-  if (editingProductId === id) editingProductId = null;
-  saveProducts();
-  renderProducts(currentFilter, searchQuery);
-  renderStaffProductsManage();
-  addLog("info", `Staff deleted product "${target.name}".`);
-  showToast(`Deleted "${target.name}"`);
-}
-
-function resetDefaultProducts() {
-  products = JSON.parse(JSON.stringify(defaultProducts));
-  editingProductId = null;
-  saveProducts();
-  renderProducts(currentFilter, searchQuery);
-  renderStaffProductsManage();
-  addLog("system", "Staff restored default catalog products.");
-  showToast("Default catalog restored!");
-}
-
-function renderStaffAddProduct() {
-  const container = document.getElementById("staff-tab-content");
-  if (!container) return;
-
-  container.innerHTML = `
-    <form class="dash-profile" onsubmit="handleAddProductSubmit(event)">
-      <div class="form-group">
-        <label for="new-prod-name">Product Name</label>
-        <input type="text" id="new-prod-name" placeholder="e.g. NEXUS Aim Config" required>
-      </div>
-
-      <div class="form-row-2">
-        <div class="form-group">
-          <label for="new-prod-price">Price (€)</label>
-          <input type="number" id="new-prod-price" step="0.01" min="0" placeholder="0 for FREE, or 5.99" required>
-        </div>
-
-        <div class="form-group">
-          <label for="new-prod-type">Category</label>
-          <select id="new-prod-type">
-            <option value="auto">Auto (0 € = FREE, > 0 € = Paid)</option>
-            <option value="free">Free</option>
-            <option value="paid">Paid</option>
-          </select>
-        </div>
-      </div>
-
-      <div class="form-group">
-        <label for="new-prod-version">Version</label>
-        <input type="text" id="new-prod-version" value="v1.0.0" placeholder="v1.0.0">
-      </div>
-
-      <div class="form-group">
-        <label for="new-prod-desc">Short Description (Card)</label>
-        <input type="text" id="new-prod-desc" placeholder="Short description shown on the product card" required>
-      </div>
-
-      <div class="form-group">
-        <label for="new-prod-full-desc">Full Description (Details Modal)</label>
-        <textarea id="new-prod-full-desc" rows="3" placeholder="Detailed description shown when clicking Details..."></textarea>
-      </div>
-
-      <p id="add-prod-error" class="auth-error hidden"></p>
-      <button type="submit" class="btn-primary full-width">Add Product to Store</button>
-    </form>
-  `;
-}
-
-function handleAddProductSubmit(event) {
-  event.preventDefault();
-
-  const name = document.getElementById("new-prod-name")?.value.trim() || "";
-  const rawPrice = parseFloat(document.getElementById("new-prod-price")?.value || "0");
-  const selectedType = document.getElementById("new-prod-type")?.value || "auto";
-  const version = document.getElementById("new-prod-version")?.value.trim() || "v1.0.0";
-  const desc = document.getElementById("new-prod-desc")?.value.trim() || "";
-  const fullDescInput = document.getElementById("new-prod-full-desc")?.value.trim() || "";
-  const errEl = document.getElementById("add-prod-error");
-
-  if (!name || !desc || Number.isNaN(rawPrice) || rawPrice < 0) {
-    if (errEl) {
-      errEl.textContent = "Please fill in a valid name, short description, and price (0 or higher).";
-      errEl.classList.remove("hidden");
-    }
-    return;
-  }
-
-  if (errEl) {
-    errEl.textContent = "";
-    errEl.classList.add("hidden");
-  }
-
-  const price = Number(rawPrice.toFixed(2));
-  let type = selectedType;
-  if (type === "auto") {
-    type = price === 0 ? "free" : "paid";
-  }
-
-  const newProduct = {
-    id: Date.now(),
-    name,
-    desc,
-    fullDesc: fullDescInput || desc,
-    version,
-    price: type === "free" ? 0 : price,
-    type
-  };
-
-  products.push(newProduct);
-  saveProducts();
-  renderProducts(currentFilter, searchQuery);
-  event.target.reset();
-  document.getElementById("new-prod-version").value = "v1.0.0";
-
-  addLog("info", `Staff added new product "${newProduct.name}" (${newProduct.type === "free" ? "FREE" : newProduct.price.toFixed(2) + " €"}).`);
-  showToast(`Added "${newProduct.name}" to NEXUS!`);
-}
-
-function clearAllOrders() {
-  if (!isStaffUnlocked) return;
-  orders = [];
-  localStorage.removeItem(ORDERS_STORAGE_KEY);
-  renderStaffContent();
-  addLog("order", "Staff cleared all recorded customer orders.");
-  showToast("All orders cleared.");
-}
-
-/* Helpers for safe HTML strings */
 function escapeHtml(str) {
-  return String(str ?? "")
+  return String(str)
     .replaceAll("&", "&amp;")
     .replaceAll("<", "&lt;")
     .replaceAll(">", "&gt;")
     .replaceAll('"', "&quot;");
 }
 
-function escapeAttr(str) {
-  return escapeHtml(str).replaceAll("'", "&#39;");
+function closeMobileMenu() {
+  document.getElementById("nav-links")?.classList.remove("open");
 }
 
-/* Auth system */
-function updateAuthUI() {
-  const authBtn = document.getElementById("auth-btn");
-  if (authBtn) {
-    if (currentUser) {
-      authBtn.textContent = `${currentUser.username} (Logout)`;
-    } else {
-      authBtn.textContent = "Login";
-    }
-  }
-  updateAdminVisibility();
-}
+/* LANDING / HOME SCREEN TOGGLE */
+function showLandingScreen(animate = true) {
+  const landing = document.getElementById("home");
+  const storeApp = document.getElementById("store-app");
+  if (!landing) return;
 
-function toggleAuthModal() {
-  if (currentUser) {
-    const loggedOutName = currentUser.username;
-    currentUser = null;
-    localStorage.removeItem(SESSION_STORAGE_KEY);
-    updateAuthUI();
-    showToast(`Logged out of ${loggedOutName}`);
-    addLog("auth", `User "${loggedOutName}" logged out.`);
-    return;
-  }
+  sessionStorage.setItem(KEYS.enteredStore, "0");
+  document.body.classList.add("landing-active");
+  storeApp?.classList.add("hidden");
+  landing.classList.remove("hidden", "landing-exit");
 
-  const modal = document.getElementById("auth-modal");
-  if (!modal) return;
-  hideAuthError();
-  modal.classList.toggle("hidden");
-}
-
-function switchAuthMode(mode) {
-  authMode = mode;
-  hideAuthError();
-
-  const tabLogin = document.getElementById("tab-login");
-  const tabRegister = document.getElementById("tab-register");
-  const usernameField = document.getElementById("username-field");
-  const title = document.getElementById("auth-title");
-  const submitBtn = document.getElementById("auth-submit-btn");
-
-  const isRegister = mode === "register";
-  tabLogin?.classList.toggle("active", !isRegister);
-  tabRegister?.classList.toggle("active", isRegister);
-  usernameField?.classList.toggle("hidden", !isRegister);
-
-  if (title) title.textContent = isRegister ? "Create NEXUS Account" : "Login to NEXUS";
-  if (submitBtn) submitBtn.textContent = isRegister ? "Register" : "Login";
-}
-
-function showAuthError(msg) {
-  const errEl = document.getElementById("auth-error");
-  if (!errEl) return;
-  errEl.textContent = msg;
-  errEl.classList.remove("hidden");
-}
-
-function hideAuthError() {
-  const errEl = document.getElementById("auth-error");
-  if (!errEl) return;
-  errEl.textContent = "";
-  errEl.classList.add("hidden");
-}
-
-function handleAuthSubmit(event) {
-  event.preventDefault();
-  hideAuthError();
-
-  const usernameInput = document.getElementById("auth-username");
-  const emailInput = document.getElementById("auth-email");
-  const passwordInput = document.getElementById("auth-password");
-
-  const email = emailInput?.value.trim().toLowerCase() || "";
-  const password = passwordInput?.value || "";
-  const username = usernameInput?.value.trim() || "";
-
-  if (authMode === "register") {
-    if (!username || username.length < 2) {
-      showAuthError("Please enter a username (at least 2 characters).");
-      return;
-    }
-    if (password.length < 4) {
-      showAuthError("Password must be at least 4 characters.");
-      return;
-    }
-
-    const emailExists = users.some(u => u.email === email);
-    if (emailExists) {
-      showAuthError("An account with this email already exists.");
-      return;
-    }
-
-    const newUser = { username, email, password };
-    users.push(newUser);
-    localStorage.setItem(USERS_STORAGE_KEY, JSON.stringify(users));
-
-    currentUser = { username, email };
-    localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(currentUser));
-    recordLoginEvent(currentUser, "register");
-
-    updateAuthUI();
-    document.getElementById("auth-modal")?.classList.add("hidden");
-    event.target.reset();
-    showToast(`Welcome to NEXUS, ${username}!`);
-    addLog("auth", `New account registered & signed in (${email}).`);
+  if (animate) {
+    landing.style.opacity = "0";
+    requestAnimationFrame(() => {
+      landing.style.opacity = "1";
+    });
   } else {
-    const found = users.find(u => u.email === email && u.password === password);
-    if (!found) {
-      showAuthError("Invalid email or password.");
-      addLog("auth", `Failed login attempt for "${email}".`);
-      return;
+    landing.style.opacity = "1";
+  }
+}
+
+function unlockStore(animate = true) {
+  const landing = document.getElementById("home");
+  const storeApp = document.getElementById("store-app");
+
+  sessionStorage.setItem(KEYS.enteredStore, "1");
+  document.body.classList.remove("landing-active");
+  storeApp?.classList.remove("hidden");
+
+  if (landing) {
+    if (animate) {
+      landing.classList.add("landing-exit");
+      setTimeout(() => {
+        landing.classList.add("hidden");
+      }, 430);
+    } else {
+      landing.classList.add("hidden");
     }
-
-    currentUser = { username: found.username, email: found.email };
-    localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(currentUser));
-    recordLoginEvent(currentUser, "login");
-
-    updateAuthUI();
-    document.getElementById("auth-modal")?.classList.add("hidden");
-    event.target.reset();
-    showToast(`Signed in as ${found.username}`);
-    addLog("auth", `Signed in (${found.email}).`);
-  }
-}
-
-/* Dashboard */
-function toggleDashboardModal() {
-  const modal = document.getElementById("dashboard-modal");
-  if (!modal) return;
-  const opening = modal.classList.contains("hidden");
-  if (opening) {
-    renderDashboard();
-    addLog("info", "Opened User Dashboard.");
-  }
-  modal.classList.toggle("hidden");
-}
-
-function renderDashboard() {
-  const container = document.getElementById("dashboard-content");
-  if (!container) return;
-
-  if (!currentUser) {
-    container.innerHTML = `
-      <div class="dash-profile">
-        <p style="color:#a1a1aa; margin-bottom:12px;">You are browsing as <strong>Guest</strong>. Log in to view your saved profile and order history.</p>
-        <button class="btn-primary" onclick="toggleDashboardModal(); toggleAuthModal();">Login / Register</button>
-      </div>
-    `;
-    return;
   }
 
-  const userOrders = orders.filter(o => o.email === currentUser.email);
-  const totalSpent = userOrders.reduce((sum, o) => sum + Number(o.total), 0).toFixed(2);
-
-  const ordersHtml = userOrders.length === 0
-    ? `<p style="color:#a1a1aa; text-align:center;">No completed orders yet.</p>`
-    : userOrders.map(o => `
-        <div class="dash-order">
-          <div class="dash-order-top">
-            <span>Order #${o.id}</span>
-            <span style="color:#10b981;">${Number(o.total).toFixed(2)} €</span>
-          </div>
-          <div style="color:#a1a1aa; margin-bottom:4px;">Items: ${escapeHtml(o.items.join(", "))}</div>
-          <small style="color:#71717a;">${new Date(o.createdAt).toLocaleString()}</small>
-        </div>
-      `).join("");
-
-  container.innerHTML = `
-    <div class="dash-profile">
-      <h3 style="margin-bottom:4px;">@${escapeHtml(currentUser.username)}</h3>
-      <p style="color:#a1a1aa; font-size:0.88rem; margin-bottom:10px;">${escapeHtml(currentUser.email)}</p>
-      <div style="display:flex; gap:18px; font-size:0.88rem; flex-wrap:wrap;">
-        <span>Orders: <strong>${userOrders.length}</strong></span>
-        <span>Total Spent: <strong style="color:#10b981;">${totalSpent} €</strong></span>
-      </div>
-    </div>
-    <h4 style="color:#d4d4d8;">Order History</h4>
-    ${ordersHtml}
-  `;
+  window.scrollTo({ top: 0, behavior: "instant" });
+  initScrollAnimations();
 }
 
-/* Product Details Modal */
-function openDetailsModal(id) {
-  const product = products.find(p => p.id === id);
-  const modal = document.getElementById("details-modal");
-  const titleEl = document.getElementById("details-title");
-  const bodyEl = document.getElementById("details-body");
-  const actionBtn = document.getElementById("details-action-btn");
-  if (!product || !modal || !titleEl || !bodyEl || !actionBtn) return;
+function initLandingGate() {
+  const enterBtn = document.getElementById("enter-store-btn");
+  const homeBtn = document.getElementById("open-home-btn");
 
-  const isFree = product.type === "free" || product.price === 0;
-  titleEl.textContent = product.name;
-  bodyEl.innerHTML = `
-    <p>${escapeHtml(product.fullDesc || product.desc)}</p>
-    <div class="details-meta">
-      <span>Version: ${escapeHtml(product.version || "v1.0.0")}</span>
-      <span class="${isFree ? "free-price" : ""}">${isFree ? "FREE" : Number(product.price).toFixed(2) + " €"}</span>
-    </div>
-  `;
-  actionBtn.textContent = isFree ? "Claim Free Item" : "Add to Cart";
-  actionBtn.onclick = () => {
-    addToCart(product.id);
-    closeDetailsModal();
+  if (sessionStorage.getItem(KEYS.enteredStore) === "1") {
+    unlockStore(false);
+  } else {
+    showLandingScreen(false);
+  }
+
+  enterBtn?.addEventListener("click", () => {
+    unlockStore(true);
+  });
+
+  homeBtn?.addEventListener("click", () => {
+    closeMobileMenu();
+    showLandingScreen(true);
+  });
+}
+
+/* THEME / 6 COLORS */
+function applyTheme(themeName) {
+  const allowed = ["violet", "crimson", "cyan", "emerald", "amber", "rose"];
+  const chosen = allowed.includes(themeName) ? themeName : "violet";
+  document.body.setAttribute("data-theme", chosen);
+  saveData(KEYS.theme, chosen);
+
+  document.querySelectorAll("[data-theme-choice]").forEach((btn) => {
+    btn.classList.toggle("active", btn.dataset.themeChoice === chosen);
+  });
+}
+
+function initThemeCustomizer() {
+  applyTheme(loadData(KEYS.theme, "violet"));
+
+  document.getElementById("open-customize-btn")?.addEventListener("click", () => {
+    closeMobileMenu();
+    openModal("customize-modal");
+  });
+
+  document.getElementById("hero-customize-btn")?.addEventListener("click", () => {
+    openModal("customize-modal");
+  });
+
+  document.querySelectorAll("[data-theme-choice]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const theme = btn.dataset.themeChoice;
+      applyTheme(theme);
+      addLog("Theme changed", theme);
+      showToast(`Theme switched to ${theme}`);
+    });
+  });
+}
+
+/* LOADING SCREEN */
+function initNexusLoader() {
+  const loader = document.getElementById("nexus-loader");
+  const bar = document.getElementById("nexus-loader-bar");
+  const percent = document.getElementById("nexus-loader-percent");
+  const skip = document.getElementById("skip-loader-btn");
+  if (!loader || !bar || !percent) return;
+
+  let value = 0;
+  let done = false;
+
+  const closeLoader = () => {
+    if (done) return;
+    done = true;
+    bar.style.width = "100%";
+    percent.textContent = "100%";
+    setTimeout(() => {
+      loader.classList.add("hide");
+      setTimeout(() => loader.remove(), 430);
+    }, 150);
   };
 
-  modal.classList.remove("hidden");
-  addLog("info", `Viewed details for "${product.name}".`);
+  skip?.addEventListener("click", closeLoader);
+
+  const timer = setInterval(() => {
+    value += 16;
+    if (value >= 100) {
+      clearInterval(timer);
+      closeLoader();
+    } else {
+      bar.style.width = `${value}%`;
+      percent.textContent = `${value}%`;
+    }
+  }, 95);
+
+  window.addEventListener("load", () => setTimeout(closeLoader, 350));
 }
 
-function closeDetailsModal() {
-  document.getElementById("details-modal")?.classList.add("hidden");
+/* SCROLL REVEAL */
+function initScrollAnimations() {
+  const targets = document.querySelectorAll(".product-card, .feedback-item");
+  targets.forEach((el, idx) => {
+    el.classList.add("reveal-item");
+    el.style.transitionDelay = `${Math.min(idx * 55, 280)}ms`;
+  });
+
+  const observer = new IntersectionObserver(
+    (entries) => {
+      entries.forEach((entry) => {
+        if (entry.isIntersecting) {
+          entry.target.classList.add("is-visible");
+          observer.unobserve(entry.target);
+        }
+      });
+    },
+    { threshold: 0.08 }
+  );
+
+  targets.forEach((el) => observer.observe(el));
 }
 
-/* Store & Cart */
-function renderProducts(filter = currentFilter, query = searchQuery) {
-  const grid = document.getElementById("product-grid");
+/* PRODUCTS & CATEGORY NAVIGATION */
+let activeCategory = "ALL";
+let searchQuery = "";
+
+function getProducts() {
+  const existing = loadData(KEYS.products, null);
+  if (!existing) {
+    saveData(KEYS.products, DEFAULT_PRODUCTS);
+    return DEFAULT_PRODUCTS;
+  }
+  return existing;
+}
+
+function setCategory(category) {
+  activeCategory = category;
+
+  document.querySelectorAll(".filter-pill").forEach((pill) => {
+    pill.classList.toggle("active", pill.dataset.category === category);
+  });
+
+  document.querySelectorAll(".category-nav").forEach((nav) => {
+    nav.classList.toggle("active", nav.dataset.category === category);
+  });
+
+  const banner = document.getElementById("script-motion-banner");
+  const hint = document.getElementById("active-section-hint");
+
+  if (category === "SCRIPT") {
+    banner.classList.add("script-highlight");
+    hint.textContent = "Showing Script items with live motion & execution highlights.";
+  } else if (category === "SOFTWARES") {
+    banner.classList.remove("script-highlight");
+    hint.textContent = "Showing Softwares.";
+  } else if (category === "TOOLS") {
+    banner.classList.remove("script-highlight");
+    hint.textContent = "Showing Tools.";
+  } else {
+    banner.classList.remove("script-highlight");
+    hint.textContent = "Showing all scripts, softwares, and tools.";
+  }
+
+  renderProducts();
+}
+
+function renderProducts() {
+  const grid = document.getElementById("products-grid");
   if (!grid) return;
+  const products = getProducts();
 
-  grid.innerHTML = "";
-  const normalizedQuery = query.trim().toLowerCase();
-
-  const filtered = products.filter(p => {
-    const matchesType = filter === "all" || p.type === filter;
+  const filtered = products.filter((item) => {
+    const matchesCategory = activeCategory === "ALL" || item.category === activeCategory;
     const matchesSearch =
-      !normalizedQuery ||
-      p.name.toLowerCase().includes(normalizedQuery) ||
-      p.desc.toLowerCase().includes(normalizedQuery);
-    return matchesType && matchesSearch;
+      item.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      item.description.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      item.category.toLowerCase().includes(searchQuery.toLowerCase());
+    return matchesCategory && matchesSearch;
   });
 
   if (filtered.length === 0) {
-    grid.innerHTML = `<p style="color:#a1a1aa; text-align:center; grid-column:1/-1;">No matching products found.</p>`;
+    grid.innerHTML = `<p class="section-desc">No items found for this filter.</p>`;
     return;
   }
 
-  filtered.forEach((product, idx) => {
-    const isFree = product.type === "free" || product.price === 0;
-    const card = document.createElement("div");
-    card.className = "card";
-    card.style.animationDelay = `${Math.min(idx * 60, 300)}ms`;
-
-    card.innerHTML = `
-      <div>
-        <div class="card-top">
-          <span class="card-tag ${isFree ? "tag-free" : "tag-paid"}">
-            ${isFree ? "FREE" : "PREMIUM"}
-          </span>
-          <button class="details-link" onclick="openDetailsModal(${product.id})">Details</button>
+  grid.innerHTML = filtered
+    .map(
+      (item) => `
+      <article class="product-card" data-cat="${escapeHtml(item.category)}">
+        <div>
+          <span class="product-badge anim-icon">${escapeHtml(item.category)}</span>
+          <h3 class="product-title">${escapeHtml(item.name)}</h3>
+          <p class="product-desc">${escapeHtml(item.description)}</p>
         </div>
-        <h3>${escapeHtml(product.name)}</h3>
-        <p>${escapeHtml(product.desc)}</p>
-      </div>
-      <div class="card-footer">
-        <span class="price ${isFree ? "free-price" : ""}">
-          ${isFree ? "FREE" : Number(product.price).toFixed(2) + " €"}
-        </span>
-        <button class="buy-btn ${isFree ? "free" : "paid"}" onclick="addToCart(${product.id})">
-          ${isFree ? "Claim" : "Add"}
-        </button>
-      </div>
-    `;
-    grid.appendChild(card);
+        <div class="product-bottom">
+          <span class="product-price">${formatPrice(item.priceEur)}</span>
+          <button type="button" class="add-cart-btn" data-add-id="${item.id}">
+            <span class="anim-icon">🛒</span>
+            <span>Add to cart</span>
+          </button>
+        </div>
+      </article>
+    `
+    )
+    .join("");
+
+  grid.querySelectorAll("[data-add-id]").forEach((btn) => {
+    btn.addEventListener("click", () => addToCart(btn.dataset.addId));
+  });
+
+  initScrollAnimations();
+}
+
+/* FEEDBACK */
+function getFeedbackList() {
+  const existing = loadData(KEYS.feedback, null);
+  if (!existing) {
+    saveData(KEYS.feedback, DEFAULT_FEEDBACK);
+    return DEFAULT_FEEDBACK;
+  }
+  return existing;
+}
+
+function renderFeedback() {
+  const listEl = document.getElementById("feedback-list");
+  if (!listEl) return;
+  const items = getFeedbackList();
+
+  if (!items.length) {
+    listEl.innerHTML = `<p class="section-desc">No feedback yet. Be the first to post!</p>`;
+    return;
+  }
+
+  listEl.innerHTML = items
+    .map((fb) => {
+      const stars = "★".repeat(Number(fb.rating) || 5) + "☆".repeat(5 - (Number(fb.rating) || 5));
+      return `
+        <article class="feedback-item">
+          <div class="feedback-item-top">
+            <strong>${escapeHtml(fb.name)}</strong>
+            <span class="feedback-stars">${stars}</span>
+          </div>
+          <p class="product-desc">${escapeHtml(fb.message)}</p>
+          <div class="section-desc" style="margin-top: 8px; font-size: 0.76rem;">${escapeHtml(fb.date)}</div>
+        </article>
+      `;
+    })
+    .join("");
+
+  initScrollAnimations();
+}
+
+function initFeedback() {
+  const user = loadData(KEYS.currentUser, null);
+  const nameInput = document.getElementById("feedback-name");
+  if (user?.name && nameInput) {
+    nameInput.value = user.name;
+  }
+
+  document.getElementById("feedback-form")?.addEventListener("submit", (e) => {
+    e.preventDefault();
+    const name = document.getElementById("feedback-name").value.trim();
+    const rating = Number(document.getElementById("feedback-rating").value) || 5;
+    const message = document.getElementById("feedback-message").value.trim();
+    if (!name || !message) return;
+
+    const updated = [
+      {
+        id: `fb_${Date.now()}`,
+        name,
+        rating,
+        message,
+        date: new Date().toLocaleDateString()
+      },
+      ...getFeedbackList()
+    ];
+
+    saveData(KEYS.feedback, updated);
+    document.getElementById("feedback-message").value = "";
+    addLog("Feedback posted", `${name} (${rating}/5)`);
+    renderFeedback();
+    showToast("Thanks for your feedback!");
   });
 }
 
-function filterProducts(type) {
-  currentFilter = type;
-  document.querySelectorAll(".filter-btn").forEach(btn => {
-    btn.classList.toggle("active", btn.dataset.filter === type);
-  });
-  renderProducts(currentFilter, searchQuery);
-  addLog("filter", `Filtered catalog view → "${type.toUpperCase()}"`);
-}
+/* CART */
+function updateCartBadge(animate = false) {
+  const cart = loadData(KEYS.cart, []);
+  const count = cart.reduce((sum, item) => sum + item.qty, 0);
+  const countEl = document.getElementById("cart-count");
+  const cartBtn = document.getElementById("cart-btn");
+  if (countEl) countEl.textContent = String(count);
 
-function handleSearch(value) {
-  searchQuery = value;
-  renderProducts(currentFilter, searchQuery);
-}
-
-function addToCart(id) {
-  const product = products.find(p => p.id === id);
-  if (!product) return;
-
-  cart.push(product);
-  updateCartUI();
-  addLog("cart", `Added "${product.name}" (${product.price === 0 ? "FREE" : Number(product.price).toFixed(2) + " €"}) to cart.`);
-  showToast(
-    product.type === "free" || product.price === 0
-      ? `Claimed ${product.name} (FREE)!`
-      : `Added ${product.name} to cart!`
-  );
-}
-
-function removeFromCart(index) {
-  const removed = cart[index];
-  cart.splice(index, 1);
-  updateCartUI();
-  if (removed) {
-    addLog("cart", `Removed "${removed.name}" from cart.`);
+  if (animate && cartBtn) {
+    cartBtn.classList.remove("bump");
+    void cartBtn.offsetWidth;
+    cartBtn.classList.add("bump");
   }
 }
 
-function updateCartUI() {
-  const countEl = document.getElementById("cart-count");
-  const itemsDiv = document.getElementById("cart-items");
+function addToCart(productId) {
+  const products = getProducts();
+  const product = products.find((p) => p.id === productId);
+  if (!product) return;
+
+  const cart = loadData(KEYS.cart, []);
+  const existing = cart.find((c) => c.id === productId);
+  if (existing) {
+    existing.qty += 1;
+  } else {
+    cart.push({ id: product.id, name: product.name, priceEur: product.priceEur, qty: 1 });
+  }
+  saveData(KEYS.cart, cart);
+  updateCartBadge(true);
+  showToast(`Added "${product.name}" to cart`);
+}
+
+function renderCartModal() {
+  const container = document.getElementById("cart-items");
   const totalEl = document.getElementById("cart-total");
-
-  if (countEl) countEl.textContent = cart.length;
-  if (!itemsDiv) return;
-
-  itemsDiv.innerHTML = "";
-  let total = 0;
+  const cart = loadData(KEYS.cart, []);
 
   if (cart.length === 0) {
-    itemsDiv.innerHTML = `<p style="color:#a1a1aa; text-align:center;">Your cart is empty.</p>`;
-  } else {
-    cart.forEach((item, index) => {
-      total += Number(item.price) || 0;
-      const el = document.createElement("div");
-      el.className = "cart-item";
-      el.innerHTML = `
-        <div>
-          <strong>${escapeHtml(item.name)}</strong><br>
-          <small style="color:#a1a1aa;">${item.price === 0 ? "FREE" : Number(item.price).toFixed(2) + " €"}</small>
+    container.innerHTML = `<p class="section-desc">Your cart is empty.</p>`;
+    totalEl.textContent = formatPrice(0);
+    return;
+  }
+
+  let totalEur = 0;
+  container.innerHTML = cart
+    .map((item) => {
+      totalEur += Number(item.priceEur) * item.qty;
+      return `
+        <div class="staff-list-item">
+          <div>
+            <strong>${escapeHtml(item.name)}</strong>
+            <div class="section-desc">Qty: ${item.qty} • ${formatPrice(item.priceEur)}</div>
+          </div>
+          <button type="button" class="mini-btn danger" data-remove-cart="${item.id}">Remove</button>
         </div>
-        <button class="remove-btn" onclick="removeFromCart(${index})">Remove</button>
       `;
-      itemsDiv.appendChild(el);
+    })
+    .join("");
+
+  totalEl.textContent = totalEur === 0 ? "FREE" : formatPrice(totalEur);
+
+  container.querySelectorAll("[data-remove-cart]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const nextCart = loadData(KEYS.cart, []).filter((i) => i.id !== btn.dataset.removeCart);
+      saveData(KEYS.cart, nextCart);
+      updateCartBadge();
+      renderCartModal();
+    });
+  });
+}
+
+/* AUTH */
+function updateAuthButton() {
+  const user = loadData(KEYS.currentUser, null);
+  const authBtn = document.getElementById("auth-btn");
+  if (authBtn) authBtn.textContent = user ? user.name : "Sign in";
+}
+
+function initAuth() {
+  document.getElementById("auth-btn")?.addEventListener("click", () => {
+    closeMobileMenu();
+    openModal("auth-modal");
+  });
+
+  document.getElementById("auth-form")?.addEventListener("submit", (e) => {
+    e.preventDefault();
+    const email = document.getElementById("auth-email").value.trim();
+    const name = document.getElementById("auth-name").value.trim();
+    if (!email || !name) return;
+
+    saveData(KEYS.currentUser, { email, name });
+    const accounts = loadData(KEYS.accounts, []);
+    if (!accounts.some((a) => a.email.toLowerCase() === email.toLowerCase())) {
+      accounts.push({ email, name, createdAt: new Date().toLocaleDateString() });
+      saveData(KEYS.accounts, accounts);
+    }
+
+    const fbName = document.getElementById("feedback-name");
+    if (fbName) fbName.value = name;
+    addLog("User sign-in", `${name} (${email})`);
+    updateAuthButton();
+    closeModal("auth-modal");
+    showToast(`Signed in as ${name}`);
+  });
+}
+
+/* STAFF PANEL */
+let activeStaffTab = "purchases";
+
+function initStaff() {
+  document.getElementById("open-staff-btn")?.addEventListener("click", () => {
+    closeMobileMenu();
+    document.getElementById("staff-password-input").value = "";
+    document.getElementById("staff-login-error").classList.add("hidden");
+    openModal("staff-auth-modal");
+  });
+
+  document.getElementById("staff-login-form")?.addEventListener("submit", (e) => {
+    e.preventDefault();
+    const pass = document.getElementById("staff-password-input").value;
+    if (pass === STAFF_PASSWORD) {
+      closeModal("staff-auth-modal");
+      addLog("Staff unlocked", ADMIN_EMAIL);
+      renderStaffTab(activeStaffTab);
+      openModal("staff-panel-modal");
+    } else {
+      document.getElementById("staff-login-error").classList.remove("hidden");
+    }
+  });
+
+  document.querySelectorAll(".staff-tab").forEach((tab) => {
+    tab.addEventListener("click", () => {
+      document.querySelectorAll(".staff-tab").forEach((t) => t.classList.remove("active"));
+      tab.classList.add("active");
+      activeStaffTab = tab.dataset.staffTab;
+      renderStaffTab(activeStaffTab);
+    });
+  });
+}
+
+function renderStaffTab(tab) {
+  const box = document.getElementById("staff-tab-content");
+
+  if (tab === "purchases") {
+    const purchases = loadData(KEYS.purchases, []);
+    box.innerHTML = purchases.length
+      ? purchases
+          .map(
+            (p) => `
+          <div class="staff-list-item">
+            <div>
+              <strong>Order #${p.id}</strong> — ${escapeHtml(p.buyer)}
+              <div class="section-desc">${p.items.map((i) => `${escapeHtml(i.name)} x${i.qty}`).join(", ")}</div>
+            </div>
+            <span>${formatPrice(p.totalEur)}</span>
+          </div>
+        `
+          )
+          .join("")
+      : `<p class="section-desc">No purchases yet.</p>`;
+  }
+
+  if (tab === "accounts") {
+    const accounts = loadData(KEYS.accounts, []);
+    box.innerHTML = accounts.length
+      ? accounts
+          .map(
+            (a) => `
+          <div class="staff-list-item">
+            <div>
+              <strong>${escapeHtml(a.name)}</strong>
+              <div class="section-desc">${escapeHtml(a.email)}</div>
+            </div>
+            <span class="section-desc">${escapeHtml(a.createdAt)}</span>
+          </div>
+        `
+          )
+          .join("")
+      : `<p class="section-desc">No accounts yet.</p>`;
+  }
+
+  if (tab === "products") {
+    const products = getProducts();
+    box.innerHTML = products
+      .map(
+        (p) => `
+        <div class="staff-list-item">
+          <div>
+            <strong>${escapeHtml(p.name)}</strong> [${escapeHtml(p.category)}] — ${formatPrice(p.priceEur)}
+            <div class="section-desc">${escapeHtml(p.description)}</div>
+          </div>
+          <div class="toolbar-controls">
+            <button type="button" class="mini-btn" data-edit-prod="${p.id}">Edit</button>
+            <button type="button" class="mini-btn danger" data-del-prod="${p.id}">Delete</button>
+          </div>
+        </div>
+      `
+      )
+      .join("");
+
+    box.querySelectorAll("[data-del-prod]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const next = getProducts().filter((item) => item.id !== btn.dataset.delProd);
+        saveData(KEYS.products, next);
+        addLog("Item deleted", btn.dataset.delProd);
+        renderProducts();
+        renderStaffTab("products");
+      });
+    });
+
+    box.querySelectorAll("[data-edit-prod]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const current = getProducts().find((item) => item.id === btn.dataset.editProd);
+        if (!current) return;
+        const newName = prompt("New item name:", current.name);
+        if (!newName) return;
+        const newCat = prompt("Category (SCRIPT, SOFTWARES, TOOLS):", current.category) || current.category;
+        const cleanCat = ["SCRIPT", "SOFTWARES", "TOOLS"].includes(newCat.toUpperCase())
+          ? newCat.toUpperCase()
+          : current.category;
+        const newPrice = prompt("Price in EUR (0 for FREE):", String(current.priceEur));
+        const parsedPrice = Math.max(0, Number(newPrice ?? current.priceEur));
+        const updated = getProducts().map((item) =>
+          item.id === current.id ? { ...item, name: newName.trim(), category: cleanCat, priceEur: parsedPrice } : item
+        );
+        saveData(KEYS.products, updated);
+        addLog("Item edited", newName.trim());
+        renderProducts();
+        renderStaffTab("products");
+      });
     });
   }
 
-  if (totalEl) totalEl.textContent = total.toFixed(2) + " €";
-}
+  if (tab === "add") {
+    box.innerHTML = `
+      <form id="add-product-form" class="form-stack">
+        <label class="field-label">
+          Item Name
+          <input type="text" id="new-prod-name" class="field-input" required />
+        </label>
+        <label class="field-label">
+          Menu Category
+          <select id="new-prod-cat" class="field-input">
+            <option value="SCRIPT">SCRIPT</option>
+            <option value="SOFTWARES">SOFTWARES</option>
+            <option value="TOOLS">TOOLS</option>
+          </select>
+        </label>
+        <label class="field-label">
+          Price (EUR)
+          <input type="number" step="0.01" min="0" id="new-prod-price" class="field-input" value="0" required />
+        </label>
+        <label class="field-label">
+          Description
+          <input type="text" id="new-prod-desc" class="field-input" required />
+        </label>
+        <button type="submit" class="hero-btn-main full-width">Add Item</button>
+      </form>
+    `;
 
-function toggleCart() {
-  const modal = document.getElementById("cart-modal");
-  if (!modal) return;
-  modal.classList.toggle("hidden");
-  updateCartUI();
-}
+    document.getElementById("add-product-form").addEventListener("submit", (e) => {
+      e.preventDefault();
+      const name = document.getElementById("new-prod-name").value.trim();
+      const category = document.getElementById("new-prod-cat").value;
+      const priceEur = Math.max(0, Number(document.getElementById("new-prod-price").value));
+      const description = document.getElementById("new-prod-desc").value.trim();
 
-function checkout() {
-  if (cart.length === 0) {
-    showToast("Your cart is empty!");
-    addLog("info", "Checkout attempted with empty cart.");
-    return;
+      const next = [
+        ...getProducts(),
+        { id: `item_${Date.now()}`, name, category, priceEur, description }
+      ];
+      saveData(KEYS.products, next);
+      addLog("Item created", `${name} (${category})`);
+      renderProducts();
+      showToast(`Added "${name}" to ${category}`);
+      renderStaffTab("products");
+    });
   }
 
-  const total = cart.reduce((sum, item) => sum + (Number(item.price) || 0), 0).toFixed(2);
-  const count = cart.length;
+  if (tab === "feedback") {
+    const items = getFeedbackList();
+    box.innerHTML = items.length
+      ? items
+          .map(
+            (fb) => `
+          <div class="staff-list-item">
+            <div>
+              <strong>${escapeHtml(fb.name)}</strong> (${fb.rating}/5)
+              <div class="section-desc">${escapeHtml(fb.message)}</div>
+            </div>
+            <button type="button" class="mini-btn danger" data-del-fb="${fb.id}">Delete</button>
+          </div>
+        `
+          )
+          .join("")
+      : `<p class="section-desc">No feedback entries.</p>`;
 
-  orders.unshift({
-    id: Math.floor(100000 + Math.random() * 900000),
-    email: currentUser ? currentUser.email : "",
-    username: currentUser ? currentUser.username : "Guest",
-    items: cart.map(i => i.name),
-    total,
-    createdAt: new Date().toISOString()
-  });
-  localStorage.setItem(ORDERS_STORAGE_KEY, JSON.stringify(orders));
-
-  if (isStaffUnlocked) {
-    renderStaffContent();
+    box.querySelectorAll("[data-del-fb]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const next = getFeedbackList().filter((item) => item.id !== btn.dataset.delFb);
+        saveData(KEYS.feedback, next);
+        addLog("Feedback deleted", btn.dataset.delFb);
+        renderFeedback();
+        renderStaffTab("feedback");
+      });
+    });
   }
 
-  addLog("order", `Order completed! Items: ${count} | Total: ${total} €`);
-  alert("Order placed successfully! Thank you for shopping at NEXUS.");
-  cart = [];
-  updateCartUI();
-  toggleCart();
+  if (tab === "stats") {
+    const products = getProducts();
+    const purchases = loadData(KEYS.purchases, []);
+    const accounts = loadData(KEYS.accounts, []);
+    const feedback = getFeedbackList();
+    const totalEur = purchases.reduce((sum, p) => sum + Number(p.totalEur || 0), 0);
+
+    box.innerHTML = `
+      <div class="staff-list-item"><div><strong>Total Items</strong></div><span>${products.length}</span></div>
+      <div class="staff-list-item"><div><strong>Total Orders</strong></div><span>${purchases.length}</span></div>
+      <div class="staff-list-item"><div><strong>Total Accounts</strong></div><span>${accounts.length}</span></div>
+      <div class="staff-list-item"><div><strong>Total Feedback</strong></div><span>${feedback.length}</span></div>
+      <div class="staff-list-item"><div><strong>Total Revenue</strong></div><span>${formatPrice(totalEur)}</span></div>
+      <div class="toolbar-controls" style="margin-top: 14px;">
+        <button type="button" class="mini-btn danger" id="staff-clear-logs">Clear Logs</button>
+        <button type="button" class="mini-btn danger" id="staff-reset-defaults">Reset Default Catalog</button>
+      </div>
+    `;
+
+    document.getElementById("staff-clear-logs")?.addEventListener("click", () => {
+      saveData(KEYS.logs, []);
+      showToast("Logs cleared");
+      renderStaffTab("stats");
+    });
+
+    document.getElementById("staff-reset-defaults")?.addEventListener("click", () => {
+      saveData(KEYS.products, DEFAULT_PRODUCTS);
+      addLog("Default catalog restored", ADMIN_EMAIL);
+      renderProducts();
+      showToast("Default catalog restored");
+      renderStaffTab("stats");
+    });
+  }
+
+  if (tab === "logs") {
+    const logs = loadData(KEYS.logs, []);
+    box.innerHTML = logs.length
+      ? logs
+          .map(
+            (l) => `
+          <div class="staff-list-item">
+            <div>
+              <strong>${escapeHtml(l.action)}</strong> — <span class="section-desc">${escapeHtml(l.detail)}</span>
+            </div>
+            <span class="section-desc">${escapeHtml(l.time)}</span>
+          </div>
+        `
+          )
+          .join("")
+      : `<p class="section-desc">No logs yet.</p>`;
+  }
 }
 
-function showToast(message) {
-  const toast = document.getElementById("toast");
-  if (!toast) return;
-  toast.textContent = message;
-  toast.classList.remove("hidden");
+/* MODALS & EVENTS */
+function openModal(id) {
+  document.getElementById(id)?.classList.remove("hidden");
+}
 
-  if (toastTimeout) clearTimeout(toastTimeout);
-  toastTimeout = setTimeout(() => {
-    toast.classList.add("hidden");
-  }, 2500);
+function closeModal(id) {
+  document.getElementById(id)?.classList.add("hidden");
 }
 
 document.addEventListener("DOMContentLoaded", () => {
-  renderProducts("all", "");
-  updateAuthUI();
-  renderLogs();
-  addLog("system", "NEXUS Store session initialized.");
+  initThemeCustomizer();
+  initNexusLoader();
+  initLandingGate();
+  renderProducts();
+  renderFeedback();
+  initFeedback();
+  updateCartBadge();
+  updateAuthButton();
+  initAuth();
+  initStaff();
+
+  document.querySelectorAll(".category-nav").forEach((link) => {
+    link.addEventListener("click", () => {
+      setCategory(link.dataset.category);
+      closeMobileMenu();
+    });
+  });
+
+  document.querySelectorAll(".nav-item[data-nav]").forEach((link) => {
+    link.addEventListener("click", () => {
+      document.querySelectorAll(".nav-item[data-nav]").forEach((el) => el.classList.remove("active"));
+      link.classList.add("active");
+      closeMobileMenu();
+    });
+  });
+
+  document.querySelectorAll(".filter-pill").forEach((pill) => {
+    pill.addEventListener("click", () => {
+      setCategory(pill.dataset.category);
+    });
+  });
+
+  document.getElementById("search-input")?.addEventListener("input", (e) => {
+    searchQuery = e.target.value;
+    renderProducts();
+  });
+
+  document.getElementById("cart-btn")?.addEventListener("click", () => {
+    closeMobileMenu();
+    renderCartModal();
+    openModal("cart-modal");
+  });
+
+  document.getElementById("checkout-btn")?.addEventListener("click", () => {
+    const cart = loadData(KEYS.cart, []);
+    if (!cart.length) {
+      showToast("Your cart is empty.");
+      return;
+    }
+
+    const user = loadData(KEYS.currentUser, null);
+    if (!user || !user.email || !user.name) {
+      showToast("You need an account to buy! Please sign in first.");
+      closeModal("cart-modal");
+      openModal("auth-modal");
+      return;
+    }
+
+    const totalEur = cart.reduce((sum, item) => sum + Number(item.priceEur) * item.qty, 0);
+    const purchases = loadData(KEYS.purchases, []);
+    const orderId = Math.floor(100000 + Math.random() * 900000);
+
+    purchases.unshift({
+      id: orderId,
+      buyer: `${user.name} (${user.email})`,
+      items: cart,
+      totalEur
+    });
+
+    saveData(KEYS.purchases, purchases);
+    saveData(KEYS.cart, []);
+    updateCartBadge();
+    renderCartModal();
+    addLog("Order completed", `#${orderId} by ${user.email}`);
+    showToast(`Order #${orderId} completed for ${user.name}!`);
+  });
+
+  document.querySelectorAll("[data-close]").forEach((btn) => {
+    btn.addEventListener("click", () => closeModal(btn.dataset.close));
+  });
+
+  document.querySelectorAll(".modal-backdrop").forEach((backdrop) => {
+    backdrop.addEventListener("click", (e) => {
+      if (e.target === backdrop) backdrop.classList.add("hidden");
+    });
+  });
+
+  const currencySelect = document.getElementById("currency-select");
+  if (currencySelect) {
+    const initialCurrency = getSelectedCurrency();
+    localStorage.setItem(KEYS.currency, initialCurrency);
+    currencySelect.value = initialCurrency;
+    currencySelect.addEventListener("change", () => {
+      const nextCurrency = currencySelect.value === "USD" ? "USD" : "EUR";
+      localStorage.setItem(KEYS.currency, nextCurrency);
+      renderProducts();
+    });
+  }
+
+  document.getElementById("mobile-menu-toggle")?.addEventListener("click", () => {
+    document.getElementById("nav-links")?.classList.toggle("open");
+  });
 });
