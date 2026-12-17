@@ -7,6 +7,9 @@
   <link rel="stylesheet" href="style.css" />
 </head>
 <body data-theme="violet" class="landing-active">
+  <!-- WEATHER / BACKGROUND CANVAS LAYER -->
+  <canvas id="nexus-bg-canvas" class="nexus-bg-canvas" aria-hidden="true"></canvas>
+
   <!-- LOADING SCREEN -->
   <div id="nexus-loader" class="nexus-loader" aria-hidden="false">
     <div class="loader-box anim-pop">
@@ -42,7 +45,7 @@
 
       <p class="hero-sub anim-fade-up delay-2">
         Scripts, softwares, and tools crafted for speed, clean workflows, and instant access
-        with customizable themes and live feedback.
+        with customizable themes, live backgrounds, and feedback.
       </p>
 
       <div class="hero-actions anim-fade-up delay-3">
@@ -50,10 +53,16 @@
           <span>Explore catalog</span>
           <span class="anim-arrow">→</span>
         </button>
-        <button type="button" id="hero-customize-btn" class="hero-btn-ghost">
-          <span class="anim-icon">🎨</span>
-          <span>6 Theme Colors</span>
-        </button>
+
+        <a
+          href="https://discord.gg/6XqhhdMgA"
+          target="_blank"
+          rel="noopener noreferrer"
+          class="hero-btn-ghost"
+        >
+          <span class="anim-icon">💬</span>
+          <span>Discord</span>
+        </a>
       </div>
     </div>
   </section>
@@ -74,17 +83,12 @@
 
         <div class="nav-links" id="nav-links">
           <button type="button" class="nav-item nav-btn" id="open-home-btn">Home</button>
-          <a href="#products-section" class="nav-item category-nav active" data-category="ALL">All</a>
-          <a href="#products-section" class="nav-item category-nav" data-category="SCRIPT">Script</a>
-          <a href="#products-section" class="nav-item category-nav" data-category="SOFTWARES">Softwares</a>
-          <a href="#products-section" class="nav-item category-nav" data-category="TOOLS">Tools</a>
           <a href="#feedback-section" class="nav-item" data-nav="feedback">Feedback</a>
-          <button type="button" class="nav-item nav-btn" id="open-customize-btn">Customize</button>
           <button type="button" class="nav-item nav-btn" id="open-staff-btn">Staff</button>
         </div>
 
         <div class="nav-actions">
-          <a href="https://discord.com" target="_blank" rel="noopener noreferrer" class="discord-pill-btn">
+          <a href="https://discord.gg/6XqhhdMgA" target="_blank" rel="noopener noreferrer" class="discord-pill-btn">
             Discord
           </a>
 
@@ -94,6 +98,10 @@
           </select>
 
           <button type="button" class="auth-pill-btn" id="auth-btn">Sign in</button>
+
+          <button type="button" class="settings-pill-btn" id="open-settings-btn" aria-label="Settings" title="Settings">
+            <span class="anim-icon">⚙️</span>
+          </button>
 
           <button type="button" class="cart-pill-btn" id="cart-btn" aria-label="Open cart">
             <span class="anim-icon">🛒</span>
@@ -108,29 +116,29 @@
       <div class="store-toolbar">
         <div>
           <h2 class="section-title">NEXUS <span class="theme-gradient">Catalog</span></h2>
-          <p id="active-section-hint" class="section-desc">Showing all scripts, softwares, and tools.</p>
+          <p id="active-section-hint" class="section-desc">Showing Script items with live motion &amp; execution highlights.</p>
         </div>
 
         <div class="toolbar-controls">
           <div class="filter-pills" id="category-filters">
-            <button type="button" class="filter-pill active" data-category="ALL">All</button>
-            <button type="button" class="filter-pill" data-category="SCRIPT">Script</button>
+            <button type="button" class="filter-pill active" data-category="SCRIPT">Script</button>
             <button type="button" class="filter-pill" data-category="SOFTWARES">Softwares</button>
             <button type="button" class="filter-pill" data-category="TOOLS">Tools</button>
+            <button type="button" class="filter-pill" data-category="FREE">Free</button>
           </div>
 
           <input
             type="search"
             id="search-input"
             class="search-input"
-            placeholder="Search script, software, tool..."
+            placeholder="Search script, software, tool, free..."
             aria-label="Search products"
           />
         </div>
       </div>
 
       <!-- SPECIAL SCRIPT SHOWCASE ANIMATION STRIP -->
-      <div id="script-motion-banner" class="script-motion-banner">
+      <div id="script-motion-banner" class="script-motion-banner script-highlight">
         <div class="script-pulse-line"></div>
         <div class="script-banner-inner">
           <span class="script-tag anim-icon">⚡ SCRIPT ENGINE</span>
@@ -179,15 +187,63 @@
     </section>
   </div>
 
-  <!-- CUSTOMIZE THEME MODAL (6 COLORS) -->
-  <div id="customize-modal" class="modal-backdrop hidden">
+  <!-- SETTINGS MODAL (BACKGROUND & CUSTOMIZE INSIDE) -->
+  <div id="settings-modal" class="modal-backdrop hidden">
     <div class="modal-card anim-modal">
       <div class="modal-header">
-        <h3>Customize Site Color (6 Themes)</h3>
-        <button type="button" class="close-modal-btn" data-close="customize-modal">✕</button>
+        <h3>⚙️ NEXUS Settings</h3>
+        <button type="button" class="close-modal-btn" data-close="settings-modal">✕</button>
       </div>
-      <div class="modal-body">
-        <p class="section-desc" style="margin-bottom: 14px;">Pick one of the 6 color palettes for NEXUS:</p>
+
+      <div class="staff-tabs" style="margin-top: 14px;">
+        <button type="button" class="staff-tab active" data-settings-tab="background">Background</button>
+        <button type="button" class="staff-tab" data-settings-tab="customize">Customize</button>
+      </div>
+
+      <div id="settings-tab-background" class="modal-body form-stack">
+        <p class="section-desc">Choose rain, snow, grid backdrop, or clean dark mode:</p>
+        <div class="bg-options-grid" id="bg-options-grid">
+          <button type="button" class="bg-option-btn active" data-bg-mode="none">
+            <span class="bg-emoji">🌑</span>
+            <div>
+              <strong>Clean Dark</strong>
+              <div class="section-desc" style="font-size: 0.76rem; margin-top: 2px;">No rain or snow</div>
+            </div>
+          </button>
+
+          <button type="button" class="bg-option-btn" data-bg-mode="rain">
+            <span class="bg-emoji">🌧️</span>
+            <div>
+              <strong>Rain</strong>
+              <div class="section-desc" style="font-size: 0.76rem; margin-top: 2px;">Falling rain drops</div>
+            </div>
+          </button>
+
+          <button type="button" class="bg-option-btn" data-bg-mode="snow">
+            <span class="bg-emoji">❄️</span>
+            <div>
+              <strong>Snow</strong>
+              <div class="section-desc" style="font-size: 0.76rem; margin-top: 2px;">Soft drifting snowflakes</div>
+            </div>
+          </button>
+
+          <button type="button" class="bg-option-btn" data-bg-mode="grid">
+            <span class="bg-emoji">✨</span>
+            <div>
+              <strong>Grid Backdrop</strong>
+              <div class="section-desc" style="font-size: 0.76rem; margin-top: 2px;">Subtle cyber grid &amp; glow</div>
+            </div>
+          </button>
+        </div>
+
+        <label class="field-label" id="weather-intensity-row" style="margin-top: 6px;">
+          <span>Intensity: <strong id="weather-intensity-label">Medium</strong></span>
+          <input type="range" id="weather-intensity-range" min="1" max="3" step="1" value="2" />
+        </label>
+      </div>
+
+      <div id="settings-tab-customize" class="modal-body hidden">
+        <p class="section-desc" style="margin-bottom: 14px;">Pick a color palette for NEXUS:</p>
         <div class="color-swatches-grid" id="color-swatches-grid">
           <button type="button" class="swatch-btn" data-theme-choice="violet">
             <span class="swatch-dot" style="background: #a855f7;"></span>
@@ -213,8 +269,76 @@
             <span class="swatch-dot" style="background: #ec4899;"></span>
             <span>Neon Rose</span>
           </button>
+          <button type="button" class="swatch-btn" data-theme-choice="white">
+            <span class="swatch-dot" style="background: #ffffff; box-shadow: 0 0 8px rgba(255,255,255,0.6);"></span>
+            <span>Pure White</span>
+          </button>
         </div>
       </div>
+    </div>
+  </div>
+
+  <!-- EDIT PRODUCT MODAL (STAFF) -->
+  <div id="edit-product-modal" class="modal-backdrop hidden">
+    <div class="modal-card anim-modal">
+      <div class="modal-header">
+        <h3>Edit Product</h3>
+        <button type="button" class="close-modal-btn" data-close="edit-product-modal">✕</button>
+      </div>
+      <form id="edit-product-form" class="modal-body form-stack">
+        <input type="hidden" id="edit-prod-id" />
+
+        <label class="field-label">
+          Item Name
+          <input type="text" id="edit-prod-name" class="field-input" required />
+        </label>
+
+        <label class="field-label">
+          Category
+          <select id="edit-prod-cat" class="field-input">
+            <option value="SCRIPT">SCRIPT</option>
+            <option value="SOFTWARES">SOFTWARES</option>
+            <option value="TOOLS">TOOLS</option>
+          </select>
+        </label>
+
+        <div id="edit-script-plans-fields" class="form-stack hidden">
+          <label class="field-label">
+            1 Time Key Price (EUR) — enter 0 for Free
+            <input type="number" step="0.01" min="0" id="edit-prod-one-time" class="field-input" />
+          </label>
+          <label class="field-label">
+            Lifetime Price (EUR) — enter 0 for Free
+            <input type="number" step="0.01" min="0" id="edit-prod-lifetime" class="field-input" />
+          </label>
+        </div>
+
+        <div id="edit-standard-price-field" class="form-stack">
+          <label class="field-label">
+            Price (EUR) — enter 0 for Free
+            <input type="number" step="0.01" min="0" id="edit-prod-price" class="field-input" />
+          </label>
+        </div>
+
+        <label class="field-label">
+          Description
+          <textarea id="edit-prod-desc" class="field-input feedback-textarea" rows="3" required></textarea>
+        </label>
+
+        <button type="submit" class="hero-btn-main full-width">Save Changes</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- PRODUCT QUICK DETAILS MODAL -->
+  <div id="product-detail-modal" class="modal-backdrop hidden">
+    <div class="modal-card anim-modal">
+      <div class="modal-header">
+        <h3 id="detail-prod-title">Item Details</h3>
+        <button type="button" class="close-modal-btn" data-close="product-detail-modal">✕</button>
+      </div>
+      <div class="modal-body form-stack" id="detail-prod-body"></div>
+      <div class="modal-footer" id="detail-prod-footer"></div>
     </div>
   </div>
 
@@ -236,23 +360,77 @@
     </div>
   </div>
 
+  <!-- CHECKOUT EMAIL MODAL -->
+  <div id="checkout-email-modal" class="modal-backdrop hidden">
+    <div class="modal-card small-card anim-modal">
+      <div class="modal-header">
+        <h3>Complete Order</h3>
+        <button type="button" class="close-modal-btn" data-close="checkout-email-modal">✕</button>
+      </div>
+      <form id="checkout-email-form" class="modal-body form-stack">
+        <p class="checkout-notice-box">
+          Thank you for choosing us! To receive your order, you will need to provide a valid email address to which details for your order will be sent!
+        </p>
+
+        <label class="field-label">
+          Current Email Address
+          <input
+            type="email"
+            id="checkout-delivery-email"
+            class="field-input"
+            placeholder="your-current-email@example.com"
+            required
+          />
+        </label>
+
+        <div class="cart-total-row" style="margin-top: 4px; margin-bottom: 4px;">
+          <span>Order Total:</span>
+          <strong id="checkout-modal-total">€0.00</strong>
+        </div>
+
+        <p id="checkout-email-error" class="error-text hidden"></p>
+
+        <button type="submit" class="hero-btn-main full-width">Confirm &amp; Send Order</button>
+      </form>
+    </div>
+  </div>
+
   <!-- AUTH MODAL -->
   <div id="auth-modal" class="modal-backdrop hidden">
-    <div class="modal-card anim-modal">
+    <div class="modal-card small-card anim-modal">
       <div class="modal-header">
         <h3 id="auth-modal-title">Sign In to NEXUS</h3>
         <button type="button" class="close-modal-btn" data-close="auth-modal">✕</button>
       </div>
+
       <form id="auth-form" class="modal-body form-stack">
         <label class="field-label">
           Email
           <input type="email" id="auth-email" class="field-input" placeholder="you@example.com" required />
         </label>
+
         <label class="field-label">
-          Display Name
-          <input type="text" id="auth-name" class="field-input" placeholder="Your nickname" required />
+          Password
+          <input type="password" id="auth-password" class="field-input" placeholder="Enter your password" required />
         </label>
-        <button type="submit" class="hero-btn-main full-width">Continue</button>
+
+        <div id="register-extra-fields" class="form-stack hidden">
+          <label class="field-label">
+            Display Name
+            <input type="text" id="auth-name" class="field-input" placeholder="Your nickname" />
+          </label>
+        </div>
+
+        <p id="auth-error-msg" class="error-text hidden"></p>
+
+        <button type="submit" id="auth-submit-btn" class="hero-btn-main full-width">Sign In</button>
+
+        <div class="auth-switch-box">
+          <span id="auth-switch-hint" class="section-desc">Don't have an account?</span>
+          <button type="button" id="toggle-register-btn" class="auth-register-link-btn">Register</button>
+        </div>
+
+        <button type="button" id="logout-btn" class="mini-btn danger full-width hidden">Sign Out</button>
       </form>
     </div>
   </div>
@@ -285,6 +463,7 @@
 
       <div class="staff-tabs">
         <button type="button" class="staff-tab active" data-staff-tab="purchases">Purchases</button>
+        <button type="button" class="staff-tab" data-staff-tab="orders">Orders / Checkout</button>
         <button type="button" class="staff-tab" data-staff-tab="accounts">Accounts</button>
         <button type="button" class="staff-tab" data-staff-tab="products">Products</button>
         <button type="button" class="staff-tab" data-staff-tab="add">+ Add Item</button>

@@ -1,5 +1,6 @@
 const STAFF_PASSWORD = "zipandexe";
 const ADMIN_EMAIL = "admin@nexus.local";
+const DISCORD_INVITE_URL = "https://discord.gg/6XqhhdMgA";
 
 const isPreviewHost = window.location.hostname.includes("vercel.app") && window.location.hostname.includes("nexus-site");
 const STORAGE_PREFIX = isPreviewHost ? "nexus_preview_" : "nexus_prod_";
@@ -14,6 +15,8 @@ const KEYS = {
   currentUser: `${STORAGE_PREFIX}current_user`,
   currency: `${STORAGE_PREFIX}currency`,
   theme: `${STORAGE_PREFIX}theme`,
+  bgMode: `${STORAGE_PREFIX}bg_mode`,
+  bgIntensity: `${STORAGE_PREFIX}bg_intensity`,
   enteredStore: `${STORAGE_PREFIX}entered_store`
 };
 
@@ -23,17 +26,184 @@ const CURRENCY_RATES = {
 };
 
 const DEFAULT_PRODUCTS = [
-  { id: "s1", name: "Auto Macro Script", category: "SCRIPT", priceEur: 0, description: "Fast script template with smooth timing and clean config." },
-  { id: "s2", name: "Workflow Automation Script", category: "SCRIPT", priceEur: 4.9, description: "Automated routine script for repetitive desktop tasks." },
-  { id: "sw1", name: "NEXUS Studio Suite", category: "SOFTWARES", priceEur: 9.9, description: "All-in-one desktop software pack for quick project management." },
-  { id: "sw2", name: "Lite Media Launcher", category: "SOFTWARES", priceEur: 0, description: "Lightweight software launcher with instant profile switching." },
-  { id: "t1", name: "System Tuner Tool", category: "TOOLS", priceEur: 3.9, description: "Practical utility tool for clean setup and quick diagnostics." },
-  { id: "t2", name: "Key & Shortcut Helper", category: "TOOLS", priceEur: 0, description: "Free helper tool for fast shortcuts and daily workflows." }
+  {
+    id: "p1",
+    name: "Temp Spoofer",
+    badge: "UNBAN",
+    category: "TOOLS",
+    stockText: "Only 6 keys left",
+    priceEur: 25.0,
+    version: "v4.2",
+    tags: ["HWID", "Instant Key", "Undetected"],
+    description: "Temporary spoofer to get you back in the game after a ban."
+  },
+  {
+    id: "p2",
+    name: "NEXUS Starter Pack",
+    badge: "FREE",
+    category: "TOOLS",
+    stockText: "Instant access",
+    priceEur: 0,
+    version: "v2.4",
+    tags: ["Starter", "Clean UI", "Instant Setup"],
+    description: "Starter bundle with clean templates and core utilities."
+  },
+  {
+    id: "p3",
+    name: "Discord Bot Base Kit",
+    badge: "SCRIPT",
+    category: "SCRIPT",
+    stockText: "Only 9 keys left",
+    priceEur: 0,
+    version: "v3.1",
+    tags: ["Node.js", "Commands", "Ready-to-Run"],
+    description: "Ready-to-use Node.js bot structure with command handling.",
+    plans: [
+      { id: "1-time", label: "1 Time Key", priceEur: 0 },
+      { id: "lifetime", label: "Lifetime", priceEur: 9.9 }
+    ]
+  },
+  {
+    id: "p4",
+    name: "FPS & System Optimizer",
+    badge: "PAID",
+    category: "TOOLS",
+    stockText: "Only 11 keys left",
+    priceEur: 4.9,
+    version: "v4.0",
+    tags: ["Low Latency", "Presets", "Performance"],
+    description: "Performance presets and clean tuning notes for smoother sessions."
+  },
+  {
+    id: "p5",
+    name: "Pro Storefront UI Kit",
+    badge: "PAID",
+    category: "SOFTWARES",
+    stockText: "Only 5 keys left",
+    priceEur: 9.9,
+    version: "v2.8",
+    tags: ["Dark UI", "Responsive", "Components"],
+    description: "Modern dark UI components for digital storefronts."
+  },
+  {
+    id: "p6",
+    name: "NEXUS VIP Bundle",
+    badge: "PAID",
+    category: "SOFTWARES",
+    stockText: "Only 4 keys left",
+    priceEur: 14.9,
+    version: "v5.0",
+    tags: ["All-in-One", "Priority Updates", "VIP"],
+    description: "All paid kits combined with priority updates."
+  },
+  {
+    id: "p7",
+    name: "AimBot",
+    badge: "SCRIPT",
+    category: "SCRIPT",
+    stockText: "Only 8 keys left",
+    priceEur: 0,
+    version: "v1.9",
+    tags: ["Script", "Smooth", "Hot-Reload"],
+    description: "This is very good thing",
+    plans: [
+      { id: "1-time", label: "1 Time Key", priceEur: 0 },
+      { id: "lifetime", label: "Lifetime", priceEur: 19.9 }
+    ]
+  }
 ];
 
 const DEFAULT_FEEDBACK = [
   { id: "fb1", name: "Alex", rating: 5, message: "Super clean design and fast color customization!", date: new Date().toLocaleDateString() }
 ];
+
+const selectedPlanByProduct = {};
+
+/* CLIENT-SIDE HARDENING & INPUT GUARD */
+let staffSessionUnlocked = false;
+let lastActionTimestamp = 0;
+
+function isRateLimited(minDelayMs = 800) {
+  const now = Date.now();
+  if (now - lastActionTimestamp < minDelayMs) {
+    return true;
+  }
+  lastActionTimestamp = now;
+  return false;
+}
+
+function sanitizeText(value, maxLen = 160) {
+  return String(value ?? "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, maxLen);
+}
+
+function sanitizePriceNumber(value) {
+  const num = Number(value);
+  if (!Number.isFinite(num) || num < 0) return 0;
+  return Math.min(num, 100000);
+}
+
+function sanitizeProductObject(raw) {
+  if (!raw || typeof raw !== "object") return null;
+  const validCategories = ["SCRIPT", "SOFTWARES", "TOOLS"];
+  const category = validCategories.includes(raw.category) ? raw.category : "TOOLS";
+  const name = sanitizeText(raw.name, 80);
+  const description = sanitizeText(raw.description, 300);
+  if (!name || !description) return null;
+
+  const item = {
+    id: sanitizeText(raw.id || `item_${Date.now()}`, 50),
+    name,
+    category,
+    stockText: sanitizeText(raw.stockText || "Instant access", 50),
+    priceEur: sanitizePriceNumber(raw.priceEur),
+    version: sanitizeText(raw.version || "v1.0", 20),
+    tags: Array.isArray(raw.tags)
+      ? raw.tags.map((t) => sanitizeText(t, 24)).filter(Boolean).slice(0, 5)
+      : [category, "Instant Access"],
+    description
+  };
+
+  if (Array.isArray(raw.plans) && raw.plans.length > 0) {
+    item.plans = raw.plans.slice(0, 4).map((p, idx) => ({
+      id: sanitizeText(p.id || `plan_${idx}`, 30),
+      label: sanitizeText(p.label || "Plan", 30),
+      priceEur: sanitizePriceNumber(p.priceEur)
+    }));
+  }
+
+  item.badge = getDisplayBadge(item);
+  return item;
+}
+
+function getSafeProducts() {
+  const existing = loadData(KEYS.products, null);
+  if (!Array.isArray(existing) || existing.length === 0) {
+    saveData(KEYS.products, DEFAULT_PRODUCTS);
+    return DEFAULT_PRODUCTS;
+  }
+
+  const cleaned = existing.map(sanitizeProductObject).filter(Boolean);
+  if (cleaned.length === 0) {
+    saveData(KEYS.products, DEFAULT_PRODUCTS);
+    return DEFAULT_PRODUCTS;
+  }
+
+  if (cleaned.length !== existing.length) {
+    saveData(KEYS.products, cleaned);
+  }
+  return cleaned;
+}
+
+function requireStaffSession() {
+  if (!staffSessionUnlocked) {
+    showToast("Staff session is locked.");
+    return false;
+  }
+  return true;
+}
 
 function loadData(key, fallback) {
   try {
@@ -45,23 +215,27 @@ function loadData(key, fallback) {
 }
 
 function saveData(key, value) {
-  localStorage.setItem(key, JSON.stringify(value));
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    showToast("Storage limit reached.");
+  }
 }
 
 function addLog(action, detail = "") {
   const logs = loadData(KEYS.logs, []);
   logs.unshift({
     id: `log_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-    action,
-    detail,
+    action: sanitizeText(action, 60),
+    detail: sanitizeText(detail, 200),
     time: new Date().toLocaleString()
   });
-  saveData(KEYS.logs, logs.slice(0, 120));
+  saveData(KEYS.logs, logs.slice(0, 150));
 }
 
 function showToast(message) {
   const toast = document.getElementById("toast");
-  toast.textContent = message;
+  toast.textContent = sanitizeText(message, 140);
   toast.classList.remove("hidden");
   clearTimeout(window.__toastTimer);
   window.__toastTimer = setTimeout(() => {
@@ -77,8 +251,18 @@ function getSelectedCurrency() {
 function formatPrice(eurAmount) {
   const currency = getSelectedCurrency();
   const cfg = CURRENCY_RATES[currency] || CURRENCY_RATES.EUR;
-  if (Number(eurAmount) === 0) return "FREE";
-  const converted = (Number(eurAmount) * cfg.rate).toFixed(2);
+  const cleanEur = sanitizePriceNumber(eurAmount);
+  if (cleanEur === 0) return "FREE";
+  const converted = (cleanEur * cfg.rate).toFixed(2);
+  return `${cfg.symbol}${converted}`;
+}
+
+function formatAddToCartPrice(eurAmount) {
+  const currency = getSelectedCurrency();
+  const cfg = CURRENCY_RATES[currency] || CURRENCY_RATES.EUR;
+  const cleanEur = sanitizePriceNumber(eurAmount);
+  if (cleanEur === 0) return "FREE";
+  const converted = (cleanEur * cfg.rate).toFixed(2);
   return `${cfg.symbol}${converted}`;
 }
 
@@ -92,6 +276,176 @@ function escapeHtml(str) {
 
 function closeMobileMenu() {
   document.getElementById("nav-links")?.classList.remove("open");
+}
+
+/* BACKGROUND & WEATHER CANVAS (RAIN / SNOW / GRID) */
+let weatherParticles = [];
+let currentBgMode = "none";
+let currentBgIntensity = 2;
+
+function createWeatherParticles(mode, intensity) {
+  const canvas = document.getElementById("nexus-bg-canvas");
+  if (!canvas) return [];
+  const w = canvas.width || window.innerWidth;
+  const h = canvas.height || window.innerHeight;
+  const mult = intensity === 1 ? 0.55 : intensity === 3 ? 1.85 : 1;
+
+  if (mode === "rain") {
+    const count = Math.round(90 * mult);
+    return Array.from({ length: count }, () => ({
+      x: Math.random() * w,
+      y: Math.random() * h,
+      len: 12 + Math.random() * 14,
+      speedY: 10 + Math.random() * 8,
+      speedX: -1.4 + Math.random() * 0.6,
+      alpha: 0.25 + Math.random() * 0.4
+    }));
+  }
+
+  if (mode === "snow") {
+    const count = Math.round(70 * mult);
+    return Array.from({ length: count }, () => ({
+      x: Math.random() * w,
+      y: Math.random() * h,
+      r: 1.8 + Math.random() * 3.2,
+      speedY: 1.1 + Math.random() * 1.9,
+      drift: Math.random() * Math.PI * 2,
+      driftSpeed: 0.015 + Math.random() * 0.02,
+      alpha: 0.45 + Math.random() * 0.45
+    }));
+  }
+
+  return [];
+}
+
+function renderWeatherFrame() {
+  const canvas = document.getElementById("nexus-bg-canvas");
+  if (!canvas) return;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return;
+
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+  if (currentBgMode === "rain") {
+    ctx.lineCap = "round";
+    for (const p of weatherParticles) {
+      ctx.strokeStyle = `rgba(186, 215, 255, ${p.alpha})`;
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(p.x, p.y);
+      ctx.lineTo(p.x + p.speedX * 2.2, p.y + p.len);
+      ctx.stroke();
+
+      p.x += p.speedX;
+      p.y += p.speedY;
+
+      if (p.y > canvas.height + 20) {
+        p.y = -20;
+        p.x = Math.random() * canvas.width;
+      }
+      if (p.x < -20) p.x = canvas.width + 20;
+    }
+  } else if (currentBgMode === "snow") {
+    for (const p of weatherParticles) {
+      ctx.fillStyle = `rgba(255, 255, 255, ${p.alpha})`;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+      ctx.fill();
+
+      p.drift += p.driftSpeed;
+      p.x += Math.sin(p.drift) * 0.75;
+      p.y += p.speedY;
+
+      if (p.y > canvas.height + 12) {
+        p.y = -12;
+        p.x = Math.random() * canvas.width;
+      }
+      if (p.x < -12) p.x = canvas.width + 12;
+      if (p.x > canvas.width + 12) p.x = -12;
+    }
+  }
+
+  requestAnimationFrame(renderWeatherFrame);
+}
+
+function syncWeatherCanvasSize() {
+  const canvas = document.getElementById("nexus-bg-canvas");
+  if (!canvas) return;
+  canvas.width = window.innerWidth;
+  canvas.height = window.innerHeight;
+}
+
+function applyBackgroundSettings(mode, intensity) {
+  const allowedModes = ["none", "rain", "snow", "grid"];
+  currentBgMode = allowedModes.includes(mode) ? mode : "none";
+  currentBgIntensity = [1, 2, 3].includes(Number(intensity)) ? Number(intensity) : 2;
+
+  saveData(KEYS.bgMode, currentBgMode);
+  saveData(KEYS.bgIntensity, currentBgIntensity);
+
+  document.body.classList.toggle("bg-grid-active", currentBgMode === "grid");
+
+  document.querySelectorAll("[data-bg-mode]").forEach((btn) => {
+    btn.classList.toggle("active", btn.dataset.bgMode === currentBgMode);
+  });
+
+  const rangeEl = document.getElementById("weather-intensity-range");
+  const labelEl = document.getElementById("weather-intensity-label");
+  if (rangeEl) rangeEl.value = String(currentBgIntensity);
+  if (labelEl) {
+    labelEl.textContent =
+      currentBgIntensity === 1 ? "Light" : currentBgIntensity === 3 ? "Heavy" : "Medium";
+  }
+
+  weatherParticles = createWeatherParticles(currentBgMode, currentBgIntensity);
+}
+
+function setSettingsTab(tabName) {
+  const cleanTab = tabName === "customize" ? "customize" : "background";
+  document.querySelectorAll("[data-settings-tab]").forEach((btn) => {
+    btn.classList.toggle("active", btn.dataset.settingsTab === cleanTab);
+  });
+  document.getElementById("settings-tab-background")?.classList.toggle("hidden", cleanTab !== "background");
+  document.getElementById("settings-tab-customize")?.classList.toggle("hidden", cleanTab !== "customize");
+}
+
+function initSettingsModal() {
+  syncWeatherCanvasSize();
+  window.addEventListener("resize", () => {
+    syncWeatherCanvasSize();
+    weatherParticles = createWeatherParticles(currentBgMode, currentBgIntensity);
+  });
+
+  const savedMode = loadData(KEYS.bgMode, "none");
+  const savedIntensity = loadData(KEYS.bgIntensity, 2);
+  applyBackgroundSettings(savedMode, savedIntensity);
+  requestAnimationFrame(renderWeatherFrame);
+
+  document.getElementById("open-settings-btn")?.addEventListener("click", () => {
+    closeMobileMenu();
+    setSettingsTab("background");
+    openModal("settings-modal");
+  });
+
+  document.querySelectorAll("[data-settings-tab]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      setSettingsTab(btn.dataset.settingsTab);
+    });
+  });
+
+  document.querySelectorAll("[data-bg-mode]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const mode = btn.dataset.bgMode;
+      applyBackgroundSettings(mode, currentBgIntensity);
+      addLog("Background mode", `${mode} (x${currentBgIntensity})`);
+      showToast(`Background set to ${mode}`);
+    });
+  });
+
+  document.getElementById("weather-intensity-range")?.addEventListener("input", (e) => {
+    const val = Number(e.target.value) || 2;
+    applyBackgroundSettings(currentBgMode, val);
+  });
 }
 
 /* LANDING / HOME SCREEN TOGGLE */
@@ -158,9 +512,9 @@ function initLandingGate() {
   });
 }
 
-/* THEME / 6 COLORS */
+/* THEME / 7 COLORS (INCLUDING WHITE) */
 function applyTheme(themeName) {
-  const allowed = ["violet", "crimson", "cyan", "emerald", "amber", "rose"];
+  const allowed = ["violet", "crimson", "cyan", "emerald", "amber", "rose", "white"];
   const chosen = allowed.includes(themeName) ? themeName : "violet";
   document.body.setAttribute("data-theme", chosen);
   saveData(KEYS.theme, chosen);
@@ -172,15 +526,6 @@ function applyTheme(themeName) {
 
 function initThemeCustomizer() {
   applyTheme(loadData(KEYS.theme, "violet"));
-
-  document.getElementById("open-customize-btn")?.addEventListener("click", () => {
-    closeMobileMenu();
-    openModal("customize-modal");
-  });
-
-  document.getElementById("hero-customize-btn")?.addEventListener("click", () => {
-    openModal("customize-modal");
-  });
 
   document.querySelectorAll("[data-theme-choice]").forEach((btn) => {
     btn.addEventListener("click", () => {
@@ -235,7 +580,7 @@ function initScrollAnimations() {
   const targets = document.querySelectorAll(".product-card, .feedback-item");
   targets.forEach((el, idx) => {
     el.classList.add("reveal-item");
-    el.style.transitionDelay = `${Math.min(idx * 55, 280)}ms`;
+    el.style.transitionDelay = `${Math.min(idx * 45, 240)}ms`;
   });
 
   const observer = new IntersectionObserver(
@@ -254,60 +599,173 @@ function initScrollAnimations() {
 }
 
 /* PRODUCTS & CATEGORY NAVIGATION */
-let activeCategory = "ALL";
+let activeCategory = "SCRIPT";
 let searchQuery = "";
 
-function getProducts() {
-  const existing = loadData(KEYS.products, null);
-  if (!existing) {
-    saveData(KEYS.products, DEFAULT_PRODUCTS);
-    return DEFAULT_PRODUCTS;
+function parsePriceValue(rawVal, fallback = 0) {
+  if (rawVal === undefined || rawVal === null || String(rawVal).trim() === "") return 0;
+  const num = Number(rawVal);
+  if (!Number.isFinite(num) || num <= 0) return fallback === 0 ? 0 : sanitizePriceNumber(num);
+  return sanitizePriceNumber(num);
+}
+
+function isItemFree(item) {
+  if (Array.isArray(item.plans) && item.plans.length > 0) {
+    return item.plans.some((plan) => sanitizePriceNumber(plan.priceEur) <= 0);
   }
-  return existing;
+  return sanitizePriceNumber(item.priceEur) <= 0;
+}
+
+function getEffectiveFreePrice(item) {
+  if (Array.isArray(item.plans) && item.plans.length > 0) {
+    const freePlan = item.plans.find((plan) => sanitizePriceNumber(plan.priceEur) <= 0);
+    return freePlan ? sanitizePriceNumber(freePlan.priceEur) : 0;
+  }
+  return sanitizePriceNumber(item.priceEur);
+}
+
+function getProducts() {
+  return getSafeProducts();
+}
+
+function getDisplayBadge(item) {
+  if (isItemFree(item)) return "FREE";
+  if (item.category === "SCRIPT") return "SCRIPT";
+  return "PAID";
+}
+
+function hasScriptKeyPlans(item, forceFreeOnly = false) {
+  if (forceFreeOnly) return false;
+  return item.category === "SCRIPT" && Array.isArray(item.plans) && item.plans.length > 0;
+}
+
+function getActivePlan(item) {
+  const plans = getProductPlans(item);
+  const chosenId = selectedPlanByProduct[item.id];
+  return plans.find((p) => p.id === chosenId) || plans[0];
+}
+
+function getProductPlans(item) {
+  return Array.isArray(item.plans) ? item.plans : [];
 }
 
 function setCategory(category) {
-  activeCategory = category;
+  const validCategories = ["SCRIPT", "SOFTWARES", "TOOLS", "FREE"];
+  activeCategory = validCategories.includes(category) ? category : "SCRIPT";
 
   document.querySelectorAll(".filter-pill").forEach((pill) => {
-    pill.classList.toggle("active", pill.dataset.category === category);
-  });
-
-  document.querySelectorAll(".category-nav").forEach((nav) => {
-    nav.classList.toggle("active", nav.dataset.category === category);
+    pill.classList.toggle("active", pill.dataset.category === activeCategory);
   });
 
   const banner = document.getElementById("script-motion-banner");
   const hint = document.getElementById("active-section-hint");
 
-  if (category === "SCRIPT") {
+  if (activeCategory === "SCRIPT") {
     banner.classList.add("script-highlight");
     hint.textContent = "Showing Script items with live motion & execution highlights.";
-  } else if (category === "SOFTWARES") {
+  } else if (activeCategory === "SOFTWARES") {
     banner.classList.remove("script-highlight");
     hint.textContent = "Showing Softwares.";
-  } else if (category === "TOOLS") {
+  } else if (activeCategory === "TOOLS") {
     banner.classList.remove("script-highlight");
     hint.textContent = "Showing Tools.";
-  } else {
+  } else if (activeCategory === "FREE") {
     banner.classList.remove("script-highlight");
-    hint.textContent = "Showing all scripts, softwares, and tools.";
+    hint.textContent = "Showing all free scripts, softwares, and tools.";
   }
 
   renderProducts();
+}
+
+function triggerCardClickAnimation(card, clientX, clientY) {
+  if (!card) return;
+  const rect = card.getBoundingClientRect();
+  const x = typeof clientX === "number" ? clientX - rect.left : rect.width / 2;
+  const y = typeof clientY === "number" ? clientY - rect.top : rect.height / 2;
+
+  card.classList.remove("card-clicked");
+  void card.offsetWidth;
+  card.classList.add("card-clicked");
+
+  const wave = document.createElement("span");
+  wave.className = "card-click-wave";
+  wave.style.left = `${x}px`;
+  wave.style.top = `${y}px`;
+  card.appendChild(wave);
+
+  setTimeout(() => {
+    wave.remove();
+    card.classList.remove("card-clicked");
+  }, 560);
+}
+
+function openProductDetailsModal(productId, forceFreeOnly = false) {
+  const product = getProducts().find((p) => p.id === productId);
+  if (!product) return;
+
+  const badge = getDisplayBadge(product);
+  const usesPlans = hasScriptKeyPlans(product, forceFreeOnly);
+  const activePlan = usesPlans ? getActivePlan(product) : null;
+  const effectivePrice = forceFreeOnly
+    ? getEffectiveFreePrice(product)
+    : usesPlans
+      ? activePlan.priceEur
+      : product.priceEur;
+
+  const tags = Array.isArray(product.tags) && product.tags.length
+    ? product.tags
+    : [product.category, badge, "Instant Access"];
+
+  document.getElementById("detail-prod-title").textContent = product.name;
+  document.getElementById("detail-prod-body").innerHTML = `
+    <div class="product-top-row" style="display:flex; justify-content:space-between; align-items:center;">
+      <span class="detail-tag-chip">${escapeHtml(badge)} • ${escapeHtml(product.category)}</span>
+      <span class="section-desc">${escapeHtml(product.version || "v1.0")}</span>
+    </div>
+    <p class="product-desc" style="font-size: 0.96rem; margin-top: 4px;">${escapeHtml(product.description)}</p>
+    <div class="section-desc" style="color: #f59e0b; font-weight: 700;">🔥 ${escapeHtml(product.stockText || "Instant stock")}</div>
+    <div class="detail-tags-row">
+      ${tags.map((t) => `<span class="detail-tag-chip">#${escapeHtml(t)}</span>`).join("")}
+    </div>
+    <div class="cart-total-row" style="margin-top: 10px; margin-bottom: 0;">
+      <span>${usesPlans ? `Selected Plan (${escapeHtml(activePlan.label)}):` : "Price:"}</span>
+      <strong>${formatPrice(effectivePrice)}</strong>
+    </div>
+  `;
+
+  document.getElementById("detail-prod-footer").innerHTML = `
+    <button type="button" class="showcase-add-btn" id="detail-add-cart-btn">
+      <span>Add to cart – ${formatAddToCartPrice(effectivePrice)}</span>
+    </button>
+  `;
+
+  document.getElementById("detail-add-cart-btn")?.addEventListener("click", () => {
+    closeModal("product-detail-modal");
+    const chosenPlan = forceFreeOnly
+      ? (product.plans || []).find((p) => sanitizePriceNumber(p.priceEur) <= 0) || null
+      : activePlan;
+    addToCart(product.id, chosenPlan, forceFreeOnly);
+  });
+
+  openModal("product-detail-modal");
 }
 
 function renderProducts() {
   const grid = document.getElementById("products-grid");
   if (!grid) return;
   const products = getProducts();
+  const isFreeTab = activeCategory === "FREE";
+  const q = sanitizeText(searchQuery, 80).toLowerCase();
 
   const filtered = products.filter((item) => {
-    const matchesCategory = activeCategory === "ALL" || item.category === activeCategory;
+    const matchesCategory = isFreeTab ? isItemFree(item) : item.category === activeCategory;
     const matchesSearch =
-      item.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      item.description.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      item.category.toLowerCase().includes(searchQuery.toLowerCase());
+      !q ||
+      item.name.toLowerCase().includes(q) ||
+      item.description.toLowerCase().includes(q) ||
+      item.category.toLowerCase().includes(q) ||
+      getDisplayBadge(item).toLowerCase().includes(q) ||
+      (isItemFree(item) && "free".includes(q));
     return matchesCategory && matchesSearch;
   });
 
@@ -317,28 +775,153 @@ function renderProducts() {
   }
 
   grid.innerHTML = filtered
-    .map(
-      (item) => `
-      <article class="product-card" data-cat="${escapeHtml(item.category)}">
-        <div>
-          <span class="product-badge anim-icon">${escapeHtml(item.category)}</span>
+    .map((item) => {
+      const badge = getDisplayBadge(item);
+      const usesPlans = hasScriptKeyPlans(item, isFreeTab);
+      const plans = usesPlans ? getProductPlans(item) : [];
+      const activePlan = usesPlans ? getActivePlan(item) : null;
+      const effectivePrice = isFreeTab
+        ? getEffectiveFreePrice(item)
+        : usesPlans
+          ? activePlan.priceEur
+          : item.priceEur;
+      const stockLabel = item.stockText || "Only 6 keys left";
+
+      const tiersHtml = usesPlans
+        ? `
+          <div class="product-tiers-grid">
+            ${plans
+              .map((plan) => {
+                const isSelected = plan.id === activePlan.id;
+                return `
+                  <button
+                    type="button"
+                    class="tier-option-btn ${isSelected ? "active" : ""}"
+                    data-select-plan="${item.id}"
+                    data-plan-id="${plan.id}"
+                  >
+                    <span class="tier-label">${escapeHtml(plan.label)}</span>
+                    <span class="tier-price">${formatPrice(plan.priceEur)}</span>
+                  </button>
+                `;
+              })
+              .join("")}
+          </div>
+        `
+        : `
+          <div class="product-tiers-grid" style="grid-template-columns: 1fr;">
+            <div class="tier-option-btn active" style="cursor: default;">
+              <span class="tier-label">${escapeHtml(isFreeTab ? `${item.category} • FREE` : item.category)}</span>
+              <span class="tier-price">${formatPrice(effectivePrice)}</span>
+            </div>
+          </div>
+        `;
+
+      return `
+      <article class="product-card" data-cat="${escapeHtml(item.category)}" data-card-id="${item.id}">
+        <div class="product-media-box">
+          <div class="product-media-grid"></div>
+          <span class="product-media-badge">${escapeHtml(badge)}</span>
+          <div class="product-media-watermark">${escapeHtml(item.name)}</div>
+        </div>
+
+        <div class="product-info-block">
           <h3 class="product-title">${escapeHtml(item.name)}</h3>
+          <div class="product-stock-row">🔥 ${escapeHtml(stockLabel)}</div>
           <p class="product-desc">${escapeHtml(item.description)}</p>
         </div>
-        <div class="product-bottom">
-          <span class="product-price">${formatPrice(item.priceEur)}</span>
-          <button type="button" class="add-cart-btn" data-add-id="${item.id}">
-            <span class="anim-icon">🛒</span>
-            <span>Add to cart</span>
-          </button>
-        </div>
+
+        ${tiersHtml}
+
+        <button type="button" class="showcase-add-btn" data-add-id="${item.id}">
+          <span class="add-btn-label">Add to cart – ${formatAddToCartPrice(effectivePrice)}</span>
+        </button>
+
+        <button type="button" class="view-product-link" data-detail-id="${item.id}">
+          <span>View product</span>
+          <span>→</span>
+        </button>
       </article>
-    `
-    )
+    `;
+    })
     .join("");
 
+  grid.querySelectorAll(".product-card").forEach((card) => {
+    card.addEventListener("mousemove", (e) => {
+      const rect = card.getBoundingClientRect();
+      const x = ((e.clientX - rect.left) / rect.width) * 100;
+      const y = ((e.clientY - rect.top) / rect.height) * 100;
+      card.style.setProperty("--mx", `${x}%`);
+      card.style.setProperty("--my", `${y}%`);
+    });
+
+    card.addEventListener("click", (e) => {
+      if (
+        e.target.closest("[data-add-id]") ||
+        e.target.closest("[data-detail-id]") ||
+        e.target.closest("[data-select-plan]")
+      ) {
+        return;
+      }
+      triggerCardClickAnimation(card, e.clientX, e.clientY);
+    });
+  });
+
+  grid.querySelectorAll("[data-select-plan]").forEach((btn) => {
+    btn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const prodId = btn.dataset.selectPlan;
+      const planId = btn.dataset.planId;
+      selectedPlanByProduct[prodId] = planId;
+      const card = btn.closest(".product-card");
+      triggerCardClickAnimation(card, e.clientX, e.clientY);
+      renderProducts();
+    });
+  });
+
+  grid.querySelectorAll("[data-detail-id]").forEach((btn) => {
+    btn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const card = btn.closest(".product-card");
+      triggerCardClickAnimation(card, e.clientX, e.clientY);
+      openProductDetailsModal(btn.dataset.detailId, isFreeTab);
+    });
+  });
+
   grid.querySelectorAll("[data-add-id]").forEach((btn) => {
-    btn.addEventListener("click", () => addToCart(btn.dataset.addId));
+    btn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const prodId = btn.dataset.addId;
+      const product = getProducts().find((p) => p.id === prodId);
+      if (!product) return;
+
+      const usesPlans = hasScriptKeyPlans(product, isFreeTab);
+      const activePlan = isFreeTab
+        ? (product.plans || []).find((p) => sanitizePriceNumber(p.priceEur) <= 0) || null
+        : usesPlans
+          ? getActivePlan(product)
+          : null;
+      const effectivePrice = isFreeTab
+        ? getEffectiveFreePrice(product)
+        : usesPlans
+          ? activePlan.priceEur
+          : product.priceEur;
+
+      const card = btn.closest(".product-card");
+      triggerCardClickAnimation(card, e.clientX, e.clientY);
+
+      const label = btn.querySelector(".add-btn-label");
+      btn.classList.add("added-flash");
+      if (label) label.textContent = "Added ✓";
+      setTimeout(() => {
+        btn.classList.remove("added-flash");
+        if (label) {
+          label.textContent = `Add to cart – ${formatAddToCartPrice(effectivePrice)}`;
+        }
+      }, 650);
+
+      addToCart(product.id, activePlan, isFreeTab);
+    });
   });
 
   initScrollAnimations();
@@ -347,11 +930,28 @@ function renderProducts() {
 /* FEEDBACK */
 function getFeedbackList() {
   const existing = loadData(KEYS.feedback, null);
-  if (!existing) {
+  if (!Array.isArray(existing)) {
     saveData(KEYS.feedback, DEFAULT_FEEDBACK);
     return DEFAULT_FEEDBACK;
   }
-  return existing;
+  return existing
+    .filter((fb) => fb && typeof fb === "object")
+    .map((fb) => ({
+      id: sanitizeText(fb.id || `fb_${Date.now()}`, 50),
+      name: sanitizeText(fb.name || "User", 50),
+      rating: Math.min(5, Math.max(1, Number(fb.rating) || 5)),
+      message: sanitizeText(fb.message || "", 350),
+      date: sanitizeText(fb.date || "", 40)
+    }))
+    .filter((fb) => fb.message.length > 0);
+}
+
+function syncFeedbackAuthorName() {
+  const user = getRegisteredUser();
+  const nameInput = document.getElementById("feedback-name");
+  if (user?.name && nameInput && !nameInput.value.trim()) {
+    nameInput.value = user.name;
+  }
 }
 
 function renderFeedback() {
@@ -384,42 +984,205 @@ function renderFeedback() {
 }
 
 function initFeedback() {
-  const user = loadData(KEYS.currentUser, null);
-  const nameInput = document.getElementById("feedback-name");
-  if (user?.name && nameInput) {
-    nameInput.value = user.name;
-  }
+  syncFeedbackAuthorName();
 
   document.getElementById("feedback-form")?.addEventListener("submit", (e) => {
     e.preventDefault();
-    const name = document.getElementById("feedback-name").value.trim();
-    const rating = Number(document.getElementById("feedback-rating").value) || 5;
-    const message = document.getElementById("feedback-message").value.trim();
+    if (isRateLimited(900)) {
+      showToast("Please wait a moment before posting again.");
+      return;
+    }
+
+    const name = sanitizeText(document.getElementById("feedback-name").value, 50);
+    const rating = Math.min(5, Math.max(1, Number(document.getElementById("feedback-rating").value) || 5));
+    const message = sanitizeText(document.getElementById("feedback-message").value, 350);
     if (!name || !message) return;
 
-    const updated = [
-      {
-        id: `fb_${Date.now()}`,
-        name,
-        rating,
-        message,
-        date: new Date().toLocaleDateString()
-      },
-      ...getFeedbackList()
-    ];
+    const newReview = {
+      id: `fb_${Date.now()}`,
+      name,
+      rating,
+      message,
+      date: new Date().toLocaleString()
+    };
 
+    const updated = [newReview, ...getFeedbackList()].slice(0, 100);
     saveData(KEYS.feedback, updated);
     document.getElementById("feedback-message").value = "";
-    addLog("Feedback posted", `${name} (${rating}/5)`);
+
+    addLog("Feedback saved", `${name} (${rating}/5): "${message}"`);
     renderFeedback();
-    showToast("Thanks for your feedback!");
+    showToast("Feedback saved!");
   });
 }
 
-/* CART */
+/* AUTH */
+let isRegisterMode = false;
+
+function getRegisteredUser() {
+  const user = loadData(KEYS.currentUser, null);
+  if (!user || !user.email || !user.name || !user.password) return null;
+  const accounts = loadData(KEYS.accounts, []);
+  const exists = accounts.some(
+    (a) => a.email.toLowerCase() === String(user.email).toLowerCase()
+  );
+  return exists ? user : null;
+}
+
+function setAuthMode(registerMode) {
+  isRegisterMode = registerMode;
+  const titleEl = document.getElementById("auth-modal-title");
+  const extraFields = document.getElementById("register-extra-fields");
+  const nameInput = document.getElementById("auth-name");
+  const submitBtn = document.getElementById("auth-submit-btn");
+  const switchHint = document.getElementById("auth-switch-hint");
+  const toggleBtn = document.getElementById("toggle-register-btn");
+  const errorEl = document.getElementById("auth-error-msg");
+  const logoutBtn = document.getElementById("logout-btn");
+
+  errorEl?.classList.add("hidden");
+
+  if (registerMode) {
+    if (titleEl) titleEl.textContent = "Register Account";
+    extraFields?.classList.remove("hidden");
+    if (nameInput) nameInput.required = true;
+    if (submitBtn) submitBtn.textContent = "Create Account";
+    if (switchHint) switchHint.textContent = "Already have an account?";
+    if (toggleBtn) toggleBtn.textContent = "Sign In";
+  } else {
+    if (titleEl) titleEl.textContent = "Sign In to NEXUS";
+    extraFields?.classList.add("hidden");
+    if (nameInput) nameInput.required = false;
+    if (submitBtn) submitBtn.textContent = "Sign In";
+    if (switchHint) switchHint.textContent = "Don't have an account?";
+    if (toggleBtn) toggleBtn.textContent = "Register";
+  }
+
+  const activeUser = getRegisteredUser();
+  if (logoutBtn) {
+    logoutBtn.classList.toggle("hidden", !activeUser);
+  }
+}
+
+function updateAuthButton() {
+  const user = getRegisteredUser();
+  const authBtn = document.getElementById("auth-btn");
+  if (authBtn) authBtn.textContent = user ? user.name : "Sign in";
+  syncFeedbackAuthorName();
+}
+
+function promptRegistrationRequired(message = "You must register or sign in to shop!") {
+  showToast(message);
+  setAuthMode(true);
+  const err = document.getElementById("auth-error-msg");
+  if (err) {
+    err.textContent = message;
+    err.classList.remove("hidden");
+  }
+  openModal("auth-modal");
+}
+
+function initAuth() {
+  document.getElementById("auth-btn")?.addEventListener("click", () => {
+    closeMobileMenu();
+    setAuthMode(false);
+    openModal("auth-modal");
+  });
+
+  document.getElementById("toggle-register-btn")?.addEventListener("click", () => {
+    setAuthMode(!isRegisterMode);
+  });
+
+  document.getElementById("logout-btn")?.addEventListener("click", () => {
+    localStorage.removeItem(KEYS.currentUser);
+    updateAuthButton();
+    setAuthMode(false);
+    closeModal("auth-modal");
+    showToast("Signed out.");
+  });
+
+  document.getElementById("auth-form")?.addEventListener("submit", (e) => {
+    e.preventDefault();
+    if (isRateLimited(700)) return;
+
+    const email = sanitizeText(document.getElementById("auth-email").value, 120).toLowerCase();
+    const password = String(document.getElementById("auth-password").value || "");
+    const nameInput = document.getElementById("auth-name");
+    const err = document.getElementById("auth-error-msg");
+
+    if (!email || !password) return;
+
+    const accounts = loadData(KEYS.accounts, []);
+
+    if (isRegisterMode) {
+      const name = sanitizeText(nameInput?.value, 40);
+      if (!name) {
+        if (err) {
+          err.textContent = "Please enter your display name to register.";
+          err.classList.remove("hidden");
+        }
+        return;
+      }
+
+      const alreadyTaken = accounts.some((a) => a.email.toLowerCase() === email);
+      if (alreadyTaken) {
+        if (err) {
+          err.textContent = "This email is already registered. Please sign in.";
+          err.classList.remove("hidden");
+        }
+        return;
+      }
+
+      const newAccount = {
+        email,
+        name,
+        password,
+        createdAt: new Date().toLocaleDateString()
+      };
+
+      accounts.push(newAccount);
+      saveData(KEYS.accounts, accounts);
+      saveData(KEYS.currentUser, newAccount);
+
+      const fbName = document.getElementById("feedback-name");
+      if (fbName) fbName.value = name;
+      document.getElementById("auth-password").value = "";
+
+      addLog("Account registered", `${name} (${email})`);
+      updateAuthButton();
+      closeModal("auth-modal");
+      showToast(`Registered and signed in as ${name}! You can now shop.`);
+      return;
+    }
+
+    const match = accounts.find(
+      (a) => a.email.toLowerCase() === email && a.password === password
+    );
+
+    if (!match) {
+      if (err) {
+        err.textContent = "Account not found or wrong password. Click Register below to create one.";
+        err.classList.remove("hidden");
+      }
+      return;
+    }
+
+    saveData(KEYS.currentUser, match);
+    const fbName = document.getElementById("feedback-name");
+    if (fbName) fbName.value = match.name;
+    document.getElementById("auth-password").value = "";
+
+    addLog("User sign-in", `${match.name} (${match.email})`);
+    updateAuthButton();
+    closeModal("auth-modal");
+    showToast(`Welcome back, ${match.name}!`);
+  });
+}
+
+/* CART & CHECKOUT */
 function updateCartBadge(animate = false) {
   const cart = loadData(KEYS.cart, []);
-  const count = cart.reduce((sum, item) => sum + item.qty, 0);
+  const count = cart.reduce((sum, item) => sum + (Number(item.qty) || 0), 0);
   const countEl = document.getElementById("cart-count");
   const cartBtn = document.getElementById("cart-btn");
   if (countEl) countEl.textContent = String(count);
@@ -431,21 +1194,58 @@ function updateCartBadge(animate = false) {
   }
 }
 
-function addToCart(productId) {
+function addToCart(productId, planOverride = null, forceFreeOnly = false) {
+  const user = getRegisteredUser();
+  if (!user) {
+    promptRegistrationRequired("You need a registered account to shop! Register below first.");
+    return;
+  }
+
   const products = getProducts();
   const product = products.find((p) => p.id === productId);
   if (!product) return;
 
+  const usesPlans = hasScriptKeyPlans(product, forceFreeOnly);
+  const plan = usesPlans ? (planOverride || getActivePlan(product)) : null;
+  const cartKey = forceFreeOnly
+    ? `${product.id}__free`
+    : usesPlans
+      ? `${product.id}__${plan.id}`
+      : product.id;
+  const displayName = forceFreeOnly
+    ? `${product.name} (Free)`
+    : usesPlans
+      ? `${product.name} (${plan.label})`
+      : product.name;
+  const unitPrice = forceFreeOnly
+    ? getEffectiveFreePrice(product)
+    : usesPlans
+      ? sanitizePriceNumber(plan.priceEur)
+      : sanitizePriceNumber(product.priceEur);
+
   const cart = loadData(KEYS.cart, []);
-  const existing = cart.find((c) => c.id === productId);
+  const existing = cart.find((c) => (c.cartKey || c.id) === cartKey);
   if (existing) {
-    existing.qty += 1;
+    existing.qty = Math.min(20, (Number(existing.qty) || 1) + 1);
   } else {
-    cart.push({ id: product.id, name: product.name, priceEur: product.priceEur, qty: 1 });
+    cart.push({
+      id: product.id,
+      cartKey,
+      name: displayName,
+      priceEur: unitPrice,
+      qty: 1
+    });
   }
   saveData(KEYS.cart, cart);
   updateCartBadge(true);
-  showToast(`Added "${product.name}" to cart`);
+  showToast(`Added "${displayName}" to cart`);
+}
+
+function getCartTotalEur(cart) {
+  return cart.reduce(
+    (sum, item) => sum + sanitizePriceNumber(item.priceEur) * Math.max(1, Number(item.qty) || 1),
+    0
+  );
 }
 
 function renderCartModal() {
@@ -459,17 +1259,17 @@ function renderCartModal() {
     return;
   }
 
-  let totalEur = 0;
+  const totalEur = getCartTotalEur(cart);
   container.innerHTML = cart
-    .map((item) => {
-      totalEur += Number(item.priceEur) * item.qty;
+    .map((item, idx) => {
+      const keyVal = item.cartKey || `${item.id}_${idx}`;
       return `
         <div class="staff-list-item">
           <div>
             <strong>${escapeHtml(item.name)}</strong>
             <div class="section-desc">Qty: ${item.qty} • ${formatPrice(item.priceEur)}</div>
           </div>
-          <button type="button" class="mini-btn danger" data-remove-cart="${item.id}">Remove</button>
+          <button type="button" class="mini-btn danger" data-remove-cart="${escapeHtml(keyVal)}">Remove</button>
         </div>
       `;
     })
@@ -479,7 +1279,10 @@ function renderCartModal() {
 
   container.querySelectorAll("[data-remove-cart]").forEach((btn) => {
     btn.addEventListener("click", () => {
-      const nextCart = loadData(KEYS.cart, []).filter((i) => i.id !== btn.dataset.removeCart);
+      const targetKey = btn.dataset.removeCart;
+      const nextCart = loadData(KEYS.cart, []).filter(
+        (i, idx) => (i.cartKey || `${i.id}_${idx}`) !== targetKey
+      );
       saveData(KEYS.cart, nextCart);
       updateCartBadge();
       renderCartModal();
@@ -487,43 +1290,223 @@ function renderCartModal() {
   });
 }
 
-/* AUTH */
-function updateAuthButton() {
-  const user = loadData(KEYS.currentUser, null);
-  const authBtn = document.getElementById("auth-btn");
-  if (authBtn) authBtn.textContent = user ? user.name : "Sign in";
+function openCheckoutEmailModal() {
+  const user = getRegisteredUser();
+  if (!user) {
+    closeModal("cart-modal");
+    promptRegistrationRequired("You must have a registered account to complete an order!");
+    return;
+  }
+
+  const cart = loadData(KEYS.cart, []);
+  if (!cart.length) {
+    showToast("Your cart is empty.");
+    return;
+  }
+
+  const totalEur = getCartTotalEur(cart);
+  const totalEl = document.getElementById("checkout-modal-total");
+  const emailInput = document.getElementById("checkout-delivery-email");
+  const errorEl = document.getElementById("checkout-email-error");
+
+  if (totalEl) {
+    totalEl.textContent = totalEur === 0 ? "FREE" : formatPrice(totalEur);
+  }
+  if (emailInput) {
+    emailInput.value = user.email || "";
+  }
+  if (errorEl) {
+    errorEl.classList.add("hidden");
+  }
+
+  closeModal("cart-modal");
+  openModal("checkout-email-modal");
 }
 
-function initAuth() {
-  document.getElementById("auth-btn")?.addEventListener("click", () => {
-    closeMobileMenu();
-    openModal("auth-modal");
-  });
-
-  document.getElementById("auth-form")?.addEventListener("submit", (e) => {
+function initCheckoutEmailForm() {
+  document.getElementById("checkout-email-form")?.addEventListener("submit", (e) => {
     e.preventDefault();
-    const email = document.getElementById("auth-email").value.trim();
-    const name = document.getElementById("auth-name").value.trim();
-    if (!email || !name) return;
-
-    saveData(KEYS.currentUser, { email, name });
-    const accounts = loadData(KEYS.accounts, []);
-    if (!accounts.some((a) => a.email.toLowerCase() === email.toLowerCase())) {
-      accounts.push({ email, name, createdAt: new Date().toLocaleDateString() });
-      saveData(KEYS.accounts, accounts);
+    if (isRateLimited(900)) {
+      showToast("Please wait a moment.");
+      return;
     }
 
-    const fbName = document.getElementById("feedback-name");
-    if (fbName) fbName.value = name;
-    addLog("User sign-in", `${name} (${email})`);
-    updateAuthButton();
-    closeModal("auth-modal");
-    showToast(`Signed in as ${name}`);
+    const user = getRegisteredUser();
+    if (!user) {
+      closeModal("checkout-email-modal");
+      promptRegistrationRequired("You must register or sign in first!");
+      return;
+    }
+
+    const cart = loadData(KEYS.cart, []);
+    if (!cart.length) {
+      showToast("Your cart is empty.");
+      closeModal("checkout-email-modal");
+      return;
+    }
+
+    const deliveryEmail = sanitizeText(document.getElementById("checkout-delivery-email").value, 120).toLowerCase();
+    const errorEl = document.getElementById("checkout-email-error");
+    const emailValid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(deliveryEmail);
+
+    if (!deliveryEmail || !emailValid) {
+      if (errorEl) {
+        errorEl.textContent = "Please enter a valid current email address to receive your order details.";
+        errorEl.classList.remove("hidden");
+      }
+      return;
+    }
+
+    const totalEur = getCartTotalEur(cart);
+    const purchases = loadData(KEYS.purchases, []);
+    const orderId = Math.floor(100000 + Math.random() * 900000);
+    const createdAt = new Date().toLocaleString();
+
+    purchases.unshift({
+      id: orderId,
+      buyer: `${user.name} (${user.email})`,
+      deliveryEmail,
+      items: cart,
+      totalEur,
+      createdAt,
+      status: "Ready / Details sent to current email"
+    });
+
+    saveData(KEYS.purchases, purchases);
+    saveData(KEYS.cart, []);
+    updateCartBadge();
+    renderCartModal();
+    closeModal("checkout-email-modal");
+
+    addLog(
+      "Order completed & email submitted",
+      `Order #${orderId} | Account: ${user.email} | Delivery Email: ${deliveryEmail} | Total: ${formatPrice(totalEur)}`
+    );
+    showToast(`Order #${orderId} confirmed! Details sent to ${deliveryEmail}`);
   });
 }
 
-/* STAFF PANEL */
+/* STAFF PANEL & NICE EDIT MODAL */
 let activeStaffTab = "purchases";
+
+function syncEditCategoryFields() {
+  const catVal = document.getElementById("edit-prod-cat")?.value;
+  const isScript = catVal === "SCRIPT";
+  const scriptBox = document.getElementById("edit-script-plans-fields");
+  const standardBox = document.getElementById("edit-standard-price-field");
+  const oneTimeInput = document.getElementById("edit-prod-one-time");
+  const lifetimeInput = document.getElementById("edit-prod-lifetime");
+  const priceInput = document.getElementById("edit-prod-price");
+
+  scriptBox?.classList.toggle("hidden", !isScript);
+  standardBox?.classList.toggle("hidden", isScript);
+  if (oneTimeInput) oneTimeInput.required = false;
+  if (lifetimeInput) lifetimeInput.required = false;
+  if (priceInput) priceInput.required = false;
+}
+
+function openEditProductModal(productId) {
+  if (!requireStaffSession()) return;
+  const current = getProducts().find((item) => item.id === productId);
+  if (!current) return;
+
+  document.getElementById("edit-prod-id").value = current.id;
+  document.getElementById("edit-prod-name").value = current.name || "";
+  document.getElementById("edit-prod-cat").value = current.category || "TOOLS";
+  document.getElementById("edit-prod-desc").value = current.description || "";
+  document.getElementById("edit-prod-price").value = String(sanitizePriceNumber(current.priceEur));
+
+  const plans = Array.isArray(current.plans) ? current.plans : [];
+  const oneTimePlan = plans.find((p) => p.id === "1-time") || plans[0];
+  const lifetimePlan = plans.find((p) => p.id === "lifetime") || plans[1];
+
+  document.getElementById("edit-prod-one-time").value = String(
+    sanitizePriceNumber(oneTimePlan ? oneTimePlan.priceEur : current.priceEur)
+  );
+  document.getElementById("edit-prod-lifetime").value = String(
+    sanitizePriceNumber(lifetimePlan ? lifetimePlan.priceEur : 0)
+  );
+
+  syncEditCategoryFields();
+  openModal("edit-product-modal");
+}
+
+function initEditProductModal() {
+  document.getElementById("edit-prod-cat")?.addEventListener("change", syncEditCategoryFields);
+
+  document.getElementById("edit-product-form")?.addEventListener("submit", (e) => {
+    e.preventDefault();
+    if (!requireStaffSession()) return;
+
+    const id = sanitizeText(document.getElementById("edit-prod-id").value, 50);
+    const newName = sanitizeText(document.getElementById("edit-prod-name").value, 80);
+    const cleanCat = document.getElementById("edit-prod-cat").value;
+    const newDesc = sanitizeText(document.getElementById("edit-prod-desc").value, 300);
+    if (!id || !newName || !newDesc) return;
+
+    const isScript = cleanCat === "SCRIPT";
+    let parsedPrice = 0;
+    let updatedPlans = undefined;
+
+    if (isScript) {
+      const oneTimeEur = parsePriceValue(document.getElementById("edit-prod-one-time").value, 0);
+      const lifetimeEur = parsePriceValue(document.getElementById("edit-prod-lifetime").value, 0);
+      parsedPrice = oneTimeEur;
+      updatedPlans = [
+        { id: "1-time", label: "1 Time Key", priceEur: oneTimeEur },
+        { id: "lifetime", label: "Lifetime", priceEur: lifetimeEur }
+      ];
+    } else {
+      parsedPrice = parsePriceValue(document.getElementById("edit-prod-price").value, 0);
+    }
+
+    const updated = getProducts().map((item) => {
+      if (item.id !== id) return item;
+      const nextItem = {
+        ...item,
+        name: newName,
+        category: cleanCat,
+        priceEur: parsedPrice,
+        description: newDesc
+      };
+      if (updatedPlans) {
+        nextItem.plans = updatedPlans;
+      } else {
+        delete nextItem.plans;
+      }
+      nextItem.badge = getDisplayBadge(nextItem);
+      return sanitizeProductObject(nextItem);
+    }).filter(Boolean);
+
+    saveData(KEYS.products, updated);
+    const savedItem = updated.find((i) => i.id === id);
+    const freeNotice = savedItem && isItemFree(savedItem) ? " -> FREE zone" : "";
+    addLog("Item edited", `${newName} (${cleanCat}${freeNotice})`);
+    closeModal("edit-product-modal");
+    renderProducts();
+    renderStaffTab("products");
+    showToast(`Updated "${newName}"${freeNotice}`);
+  });
+}
+
+function removeProductById(productId) {
+  if (!requireStaffSession()) return;
+  const currentList = getProducts();
+  const target = currentList.find((item) => item.id === productId);
+  if (!target) return;
+
+  const nextProducts = currentList.filter((item) => item.id !== productId);
+  saveData(KEYS.products, nextProducts);
+
+  const nextCart = loadData(KEYS.cart, []).filter((cartItem) => cartItem.id !== productId);
+  saveData(KEYS.cart, nextCart);
+  updateCartBadge();
+
+  addLog("Item deleted", `${target.name} (${target.id})`);
+  showToast(`Removed "${target.name}"`);
+  renderProducts();
+  renderStaffTab("products");
+}
 
 function initStaff() {
   document.getElementById("open-staff-btn")?.addEventListener("click", () => {
@@ -535,19 +1518,33 @@ function initStaff() {
 
   document.getElementById("staff-login-form")?.addEventListener("submit", (e) => {
     e.preventDefault();
-    const pass = document.getElementById("staff-password-input").value;
+    if (isRateLimited(700)) return;
+    const pass = String(document.getElementById("staff-password-input").value || "");
     if (pass === STAFF_PASSWORD) {
+      staffSessionUnlocked = true;
       closeModal("staff-auth-modal");
       addLog("Staff unlocked", ADMIN_EMAIL);
       renderStaffTab(activeStaffTab);
       openModal("staff-panel-modal");
     } else {
+      staffSessionUnlocked = false;
       document.getElementById("staff-login-error").classList.remove("hidden");
+    }
+  });
+
+  document.querySelector('[data-close="staff-panel-modal"]')?.addEventListener("click", () => {
+    staffSessionUnlocked = false;
+  });
+
+  document.getElementById("staff-panel-modal")?.addEventListener("click", (e) => {
+    if (e.target.id === "staff-panel-modal") {
+      staffSessionUnlocked = false;
     }
   });
 
   document.querySelectorAll(".staff-tab").forEach((tab) => {
     tab.addEventListener("click", () => {
+      if (!requireStaffSession()) return;
       document.querySelectorAll(".staff-tab").forEach((t) => t.classList.remove("active"));
       tab.classList.add("active");
       activeStaffTab = tab.dataset.staffTab;
@@ -556,10 +1553,28 @@ function initStaff() {
   });
 }
 
+function deleteCompletedOrder(orderId, currentTab) {
+  if (!requireStaffSession()) return;
+  const purchases = loadData(KEYS.purchases, []);
+  const target = purchases.find((p) => String(p.id) === String(orderId));
+  const nextPurchases = purchases.filter((p) => String(p.id) !== String(orderId));
+  saveData(KEYS.purchases, nextPurchases);
+
+  addLog(
+    "Completed order deleted",
+    target
+      ? `Order #${target.id} (${target.deliveryEmail || target.buyer})`
+      : `Order #${orderId}`
+  );
+  showToast(`Order #${orderId} deleted`);
+  renderStaffTab(currentTab);
+}
+
 function renderStaffTab(tab) {
+  if (!requireStaffSession()) return;
   const box = document.getElementById("staff-tab-content");
 
-  if (tab === "purchases") {
+  if (tab === "purchases" || tab === "orders") {
     const purchases = loadData(KEYS.purchases, []);
     box.innerHTML = purchases.length
       ? purchases
@@ -568,14 +1583,25 @@ function renderStaffTab(tab) {
           <div class="staff-list-item">
             <div>
               <strong>Order #${p.id}</strong> — ${escapeHtml(p.buyer)}
-              <div class="section-desc">${p.items.map((i) => `${escapeHtml(i.name)} x${i.qty}`).join(", ")}</div>
+              <div class="section-desc"><strong>Delivery Email:</strong> ${escapeHtml(p.deliveryEmail || "Not provided")}</div>
+              <div class="section-desc"><strong>Items:</strong> ${p.items.map((i) => `${escapeHtml(i.name)} x${i.qty}`).join(", ")}</div>
+              <div class="section-desc" style="font-size: 0.78rem;">${escapeHtml(p.createdAt || "")} • ${escapeHtml(p.status || "Ready")}</div>
             </div>
-            <span>${formatPrice(p.totalEur)}</span>
+            <div class="staff-order-actions">
+              <strong>${formatPrice(p.totalEur)}</strong>
+              <button type="button" class="mini-btn danger" data-del-order="${p.id}">Delete</button>
+            </div>
           </div>
         `
           )
           .join("")
-      : `<p class="section-desc">No purchases yet.</p>`;
+      : `<p class="section-desc">No completed orders yet.</p>`;
+
+    box.querySelectorAll("[data-del-order]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        deleteCompletedOrder(btn.dataset.delOrder, tab);
+      });
+    });
   }
 
   if (tab === "accounts") {
@@ -599,52 +1625,35 @@ function renderStaffTab(tab) {
 
   if (tab === "products") {
     const products = getProducts();
-    box.innerHTML = products
-      .map(
-        (p) => `
-        <div class="staff-list-item">
-          <div>
-            <strong>${escapeHtml(p.name)}</strong> [${escapeHtml(p.category)}] — ${formatPrice(p.priceEur)}
-            <div class="section-desc">${escapeHtml(p.description)}</div>
+    box.innerHTML = products.length
+      ? products
+          .map((p) => {
+            const freeTag = isItemFree(p) ? " • FREE" : "";
+            return `
+          <div class="staff-list-item">
+            <div>
+              <strong>${escapeHtml(p.name)}</strong> [${escapeHtml(p.category)}${escapeHtml(freeTag)}] — ${formatPrice(p.priceEur)}
+              <div class="section-desc">${escapeHtml(p.description)}</div>
+            </div>
+            <div class="toolbar-controls">
+              <button type="button" class="mini-btn" data-edit-prod="${p.id}">Edit</button>
+              <button type="button" class="mini-btn danger" data-del-prod="${p.id}">Remove</button>
+            </div>
           </div>
-          <div class="toolbar-controls">
-            <button type="button" class="mini-btn" data-edit-prod="${p.id}">Edit</button>
-            <button type="button" class="mini-btn danger" data-del-prod="${p.id}">Delete</button>
-          </div>
-        </div>
-      `
-      )
-      .join("");
+        `;
+          })
+          .join("")
+      : `<p class="section-desc">No items in catalog.</p>`;
 
     box.querySelectorAll("[data-del-prod]").forEach((btn) => {
       btn.addEventListener("click", () => {
-        const next = getProducts().filter((item) => item.id !== btn.dataset.delProd);
-        saveData(KEYS.products, next);
-        addLog("Item deleted", btn.dataset.delProd);
-        renderProducts();
-        renderStaffTab("products");
+        removeProductById(btn.dataset.delProd);
       });
     });
 
     box.querySelectorAll("[data-edit-prod]").forEach((btn) => {
       btn.addEventListener("click", () => {
-        const current = getProducts().find((item) => item.id === btn.dataset.editProd);
-        if (!current) return;
-        const newName = prompt("New item name:", current.name);
-        if (!newName) return;
-        const newCat = prompt("Category (SCRIPT, SOFTWARES, TOOLS):", current.category) || current.category;
-        const cleanCat = ["SCRIPT", "SOFTWARES", "TOOLS"].includes(newCat.toUpperCase())
-          ? newCat.toUpperCase()
-          : current.category;
-        const newPrice = prompt("Price in EUR (0 for FREE):", String(current.priceEur));
-        const parsedPrice = Math.max(0, Number(newPrice ?? current.priceEur));
-        const updated = getProducts().map((item) =>
-          item.id === current.id ? { ...item, name: newName.trim(), category: cleanCat, priceEur: parsedPrice } : item
-        );
-        saveData(KEYS.products, updated);
-        addLog("Item edited", newName.trim());
-        renderProducts();
-        renderStaffTab("products");
+        openEditProductModal(btn.dataset.editProd);
       });
     });
   }
@@ -660,14 +1669,29 @@ function renderStaffTab(tab) {
           Menu Category
           <select id="new-prod-cat" class="field-input">
             <option value="SCRIPT">SCRIPT</option>
-            <option value="SOFTWARES">SOFTWARES</option>
+            <option value="SOFTWARES" selected>SOFTWARES</option>
             <option value="TOOLS">TOOLS</option>
           </select>
         </label>
-        <label class="field-label">
-          Price (EUR)
-          <input type="number" step="0.01" min="0" id="new-prod-price" class="field-input" value="0" required />
-        </label>
+
+        <div id="script-plans-fields" class="form-stack hidden">
+          <label class="field-label">
+            1 Time Key Price (EUR) — enter 0 for Free
+            <input type="number" step="0.01" min="0" id="new-prod-one-time" class="field-input" value="0" />
+          </label>
+          <label class="field-label">
+            Lifetime Price (EUR) — enter 0 for Free
+            <input type="number" step="0.01" min="0" id="new-prod-lifetime" class="field-input" value="0" />
+          </label>
+        </div>
+
+        <div id="standard-price-field" class="form-stack">
+          <label class="field-label">
+            Price (EUR) — enter 0 for Free
+            <input type="number" step="0.01" min="0" id="new-prod-price" class="field-input" value="0" />
+          </label>
+        </div>
+
         <label class="field-label">
           Description
           <input type="text" id="new-prod-desc" class="field-input" required />
@@ -676,21 +1700,80 @@ function renderStaffTab(tab) {
       </form>
     `;
 
+    const catSelect = document.getElementById("new-prod-cat");
+    const scriptPlansBox = document.getElementById("script-plans-fields");
+    const standardPriceBox = document.getElementById("standard-price-field");
+    const oneTimeInput = document.getElementById("new-prod-one-time");
+    const lifetimeInput = document.getElementById("new-prod-lifetime");
+    const standardPriceInput = document.getElementById("new-prod-price");
+
+    const syncCategoryAddFields = () => {
+      const isScript = catSelect.value === "SCRIPT";
+      scriptPlansBox.classList.toggle("hidden", !isScript);
+      standardPriceBox.classList.toggle("hidden", isScript);
+      oneTimeInput.required = false;
+      lifetimeInput.required = false;
+      standardPriceInput.required = false;
+    };
+
+    syncCategoryAddFields();
+    catSelect.addEventListener("change", syncCategoryAddFields);
+
     document.getElementById("add-product-form").addEventListener("submit", (e) => {
       e.preventDefault();
-      const name = document.getElementById("new-prod-name").value.trim();
-      const category = document.getElementById("new-prod-cat").value;
-      const priceEur = Math.max(0, Number(document.getElementById("new-prod-price").value));
-      const description = document.getElementById("new-prod-desc").value.trim();
+      if (!requireStaffSession()) return;
 
-      const next = [
-        ...getProducts(),
-        { id: `item_${Date.now()}`, name, category, priceEur, description }
-      ];
+      const name = sanitizeText(document.getElementById("new-prod-name").value, 80);
+      const category = catSelect.value;
+      const description = sanitizeText(document.getElementById("new-prod-desc").value, 300);
+      if (!name || !description) return;
+
+      const isScript = category === "SCRIPT";
+      let priceEur = 0;
+      let plans = undefined;
+
+      if (isScript) {
+        const oneTimeEur = parsePriceValue(oneTimeInput.value, 0);
+        const lifetimeEur = parsePriceValue(lifetimeInput.value, 0);
+        priceEur = oneTimeEur;
+        plans = [
+          { id: "1-time", label: "1 Time Key", priceEur: oneTimeEur },
+          { id: "lifetime", label: "Lifetime", priceEur: lifetimeEur }
+        ];
+      } else {
+        priceEur = parsePriceValue(standardPriceInput.value, 0);
+      }
+
+      const rawItem = {
+        id: `item_${Date.now()}`,
+        name,
+        badge: "PAID",
+        category,
+        stockText: "Instant access",
+        priceEur,
+        version: "v1.0",
+        tags: [category, "Instant Access"],
+        description
+      };
+
+      if (plans) {
+        rawItem.plans = plans;
+      }
+
+      rawItem.badge = getDisplayBadge(rawItem);
+      if (isItemFree(rawItem) && !rawItem.tags.includes("FREE")) {
+        rawItem.tags.push("FREE");
+      }
+
+      const newItem = sanitizeProductObject(rawItem);
+      if (!newItem) return;
+
+      const next = [...getProducts(), newItem];
       saveData(KEYS.products, next);
-      addLog("Item created", `${name} (${category})`);
+      const freeNotice = isItemFree(newItem) ? " -> added to FREE zone" : "";
+      addLog("Item created", `${name} (${category}${freeNotice})`);
       renderProducts();
-      showToast(`Added "${name}" to ${category}`);
+      showToast(`Added "${name}" to ${category}${freeNotice}`);
       renderStaffTab("products");
     });
   }
@@ -703,8 +1786,8 @@ function renderStaffTab(tab) {
             (fb) => `
           <div class="staff-list-item">
             <div>
-              <strong>${escapeHtml(fb.name)}</strong> (${fb.rating}/5)
-              <div class="section-desc">${escapeHtml(fb.message)}</div>
+              <strong>${escapeHtml(fb.name)}</strong> (${fb.rating}/5) — <span class="section-desc">${escapeHtml(fb.date || "")}</span>
+              <div class="section-desc" style="margin-top: 4px;">${escapeHtml(fb.message)}</div>
             </div>
             <button type="button" class="mini-btn danger" data-del-fb="${fb.id}">Delete</button>
           </div>
@@ -715,6 +1798,7 @@ function renderStaffTab(tab) {
 
     box.querySelectorAll("[data-del-fb]").forEach((btn) => {
       btn.addEventListener("click", () => {
+        if (!requireStaffSession()) return;
         const next = getFeedbackList().filter((item) => item.id !== btn.dataset.delFb);
         saveData(KEYS.feedback, next);
         addLog("Feedback deleted", btn.dataset.delFb);
@@ -729,7 +1813,7 @@ function renderStaffTab(tab) {
     const purchases = loadData(KEYS.purchases, []);
     const accounts = loadData(KEYS.accounts, []);
     const feedback = getFeedbackList();
-    const totalEur = purchases.reduce((sum, p) => sum + Number(p.totalEur || 0), 0);
+    const totalEur = purchases.reduce((sum, p) => sum + sanitizePriceNumber(p.totalEur), 0);
 
     box.innerHTML = `
       <div class="staff-list-item"><div><strong>Total Items</strong></div><span>${products.length}</span></div>
@@ -744,12 +1828,14 @@ function renderStaffTab(tab) {
     `;
 
     document.getElementById("staff-clear-logs")?.addEventListener("click", () => {
+      if (!requireStaffSession()) return;
       saveData(KEYS.logs, []);
       showToast("Logs cleared");
       renderStaffTab("stats");
     });
 
     document.getElementById("staff-reset-defaults")?.addEventListener("click", () => {
+      if (!requireStaffSession()) return;
       saveData(KEYS.products, DEFAULT_PRODUCTS);
       addLog("Default catalog restored", ADMIN_EMAIL);
       renderProducts();
@@ -787,6 +1873,7 @@ function closeModal(id) {
 }
 
 document.addEventListener("DOMContentLoaded", () => {
+  initSettingsModal();
   initThemeCustomizer();
   initNexusLoader();
   initLandingGate();
@@ -796,13 +1883,12 @@ document.addEventListener("DOMContentLoaded", () => {
   updateCartBadge();
   updateAuthButton();
   initAuth();
+  initCheckoutEmailForm();
   initStaff();
+  initEditProductModal();
 
-  document.querySelectorAll(".category-nav").forEach((link) => {
-    link.addEventListener("click", () => {
-      setCategory(link.dataset.category);
-      closeMobileMenu();
-    });
+  document.getElementById("script-motion-banner")?.addEventListener("click", () => {
+    setCategory(activeCategory === "SCRIPT" ? "FREE" : "SCRIPT");
   });
 
   document.querySelectorAll(".nav-item[data-nav]").forEach((link) => {
@@ -820,7 +1906,7 @@ document.addEventListener("DOMContentLoaded", () => {
   });
 
   document.getElementById("search-input")?.addEventListener("input", (e) => {
-    searchQuery = e.target.value;
+    searchQuery = sanitizeText(e.target.value, 80);
     renderProducts();
   });
 
@@ -831,37 +1917,7 @@ document.addEventListener("DOMContentLoaded", () => {
   });
 
   document.getElementById("checkout-btn")?.addEventListener("click", () => {
-    const cart = loadData(KEYS.cart, []);
-    if (!cart.length) {
-      showToast("Your cart is empty.");
-      return;
-    }
-
-    const user = loadData(KEYS.currentUser, null);
-    if (!user || !user.email || !user.name) {
-      showToast("You need an account to buy! Please sign in first.");
-      closeModal("cart-modal");
-      openModal("auth-modal");
-      return;
-    }
-
-    const totalEur = cart.reduce((sum, item) => sum + Number(item.priceEur) * item.qty, 0);
-    const purchases = loadData(KEYS.purchases, []);
-    const orderId = Math.floor(100000 + Math.random() * 900000);
-
-    purchases.unshift({
-      id: orderId,
-      buyer: `${user.name} (${user.email})`,
-      items: cart,
-      totalEur
-    });
-
-    saveData(KEYS.purchases, purchases);
-    saveData(KEYS.cart, []);
-    updateCartBadge();
-    renderCartModal();
-    addLog("Order completed", `#${orderId} by ${user.email}`);
-    showToast(`Order #${orderId} completed for ${user.name}!`);
+    openCheckoutEmailModal();
   });
 
   document.querySelectorAll("[data-close]").forEach((btn) => {
