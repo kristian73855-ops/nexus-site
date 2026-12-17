@@ -125,8 +125,18 @@ const DEFAULT_FEEDBACK = [
 const selectedPlanByProduct = {};
 
 /* CLIENT-SIDE HARDENING & INPUT GUARD */
-let staffSessionUnlocked = false;
+const STAFF_SESSION_KEY = `${STORAGE_PREFIX}staff_unlocked_v1`;
+let staffSessionUnlocked = sessionStorage.getItem(STAFF_SESSION_KEY) === "1";
 let lastActionTimestamp = 0;
+
+function setStaffUnlockedState(unlocked) {
+  staffSessionUnlocked = Boolean(unlocked);
+  if (staffSessionUnlocked) {
+    sessionStorage.setItem(STAFF_SESSION_KEY, "1");
+  } else {
+    sessionStorage.removeItem(STAFF_SESSION_KEY);
+  }
+}
 
 function isRateLimited(minDelayMs = 800) {
   const now = Date.now();
@@ -1605,25 +1615,15 @@ function initStaff() {
     if (isRateLimited(700)) return;
     const pass = String(document.getElementById("staff-password-input").value || "");
     if (pass === STAFF_PASSWORD) {
-      staffSessionUnlocked = true;
+      setStaffUnlockedState(true);
       closeModal("staff-auth-modal");
       addLog("Staff unlocked", ADMIN_EMAIL);
       syncStaffStateNow();
       renderStaffTab(activeStaffTab);
       openModal("staff-panel-modal");
     } else {
-      staffSessionUnlocked = false;
+      setStaffUnlockedState(false);
       document.getElementById("staff-login-error").classList.remove("hidden");
-    }
-  });
-
-  document.querySelector('[data-close="staff-panel-modal"]')?.addEventListener("click", () => {
-    staffSessionUnlocked = false;
-  });
-
-  document.getElementById("staff-panel-modal")?.addEventListener("click", (e) => {
-    if (e.target.id === "staff-panel-modal") {
-      staffSessionUnlocked = false;
     }
   });
 
